@@ -354,11 +354,13 @@ export async function getBettingBundle(supabase: SupabaseClient, tourId?: string
   const tour = await getRequestedPublicTour(supabase, tourId);
   if (!tour) return { tour: undefined, rounds: [], players: [], tourPlayers: [], betMarkets: [], betOptions: [], bets: [] };
   // Finished tours are read-only history: never apply cutoff defaults to them.
-  if (!tourId || tour.isCurrentPublic) await applyAutomaticBetDefaultsForTour(supabase, tour.id);
+  const archived = Boolean(tourId) && !tour.isCurrentPublic;
+  if (!archived) await applyAutomaticBetDefaultsForTour(supabase, tour.id);
 
   const [roundRows, playerRows, tourPlayerRows, marketRows, teamRows, memberRows, matchRows, prizeRows] = await Promise.all([
     runQuery(table(supabase, 'rounds').select('*').eq('tour_id', tour.id).order('round_number', { ascending: true }), 'bet rounds'),
-    runQuery(table(supabase, 'players').select('*').eq('active', true).order('display_name', { ascending: true }), 'bet players'),
+    // A finished tour keeps everyone who played, even if they are inactive now.
+    runQuery(archived ? table(supabase, 'players').select('*').order('display_name', { ascending: true }) : table(supabase, 'players').select('*').eq('active', true).order('display_name', { ascending: true }), 'bet players'),
     runQuery(table(supabase, 'tour_players').select('*').eq('tour_id', tour.id), 'bet tour players'),
     runQuery(table(supabase, 'bet_markets').select('*').eq('tour_id', tour.id).order('created_at', { ascending: true }), 'bet markets'),
     runQuery(table(supabase, 'tour_teams').select('*').eq('tour_id', tour.id), 'bet tour teams'),
@@ -370,7 +372,7 @@ export async function getBettingBundle(supabase: SupabaseClient, tourId?: string
   const roundById = rowsById(rounds);
   const publicMatches = publicMatchesOrLegacyCurrent(matchRows.map(mapMatch), roundById, tour);
   const publicTeams = publicTeamsOrLegacyCurrent(teamRows.map(mapTourTeam), tour);
-  const players = playerRows.map(mapPlayer);
+  const players = playerRows.map(mapPlayer).map((player) => archived ? { ...player, active: true } : player);
   const tourPlayers = tourPlayerRows.map(mapTourPlayer);
   const teamMembers = memberRows.map(mapTourTeamMember);
   const publicRoundIds = publicBetPuntoRoundIds(rounds);

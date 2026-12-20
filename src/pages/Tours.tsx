@@ -117,7 +117,8 @@ export function Tours({ openCurrent = false, initialSection, tourYear }: { openC
     if (b.id === activeTour?.id) return 1;
     return b.year - a.year || formatTourDisplayName(b).localeCompare(formatTourDisplayName(a));
   });
-  const previousTours = sortedTours.filter((tour) => tour.id !== activeTour?.id);
+  // A finished current tour belongs in history straight away, before next season is promoted.
+  const previousTours = sortedTours.filter((tour) => tour.id !== activeTour?.id || isCompletedTour(tour));
   const sectionFromUrl = new URLSearchParams(window.location.search).get('section') as TourSection | null;
   const selectedTour = tourYear !== undefined ? sortedTours.find((tour) => tour.year === tourYear) : openCurrent ? activeTour : undefined;
 
