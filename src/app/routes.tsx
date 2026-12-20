@@ -1,14 +1,40 @@
-import { PublicCompetitions } from '../components/TourOperations';
-import { lazy, Suspense, type ReactNode } from 'react';
-const Admin = lazy(() => import('../pages/Admin').then((module) => ({ default: module.Admin })));
-import { Betting } from '../pages/Betting';
-import { CourseGuidePage } from '../pages/CourseGuidePage';
+import { lazy, Suspense, type ComponentProps, type ComponentType, type ReactNode } from 'react';
 import { Dashboard } from '../pages/Dashboard';
-import { Matches } from '../pages/Matches';
-import { Stats } from '../pages/Stats';
-import { Teams } from '../pages/Teams';
-import { TourInfo } from '../pages/TourInfo';
-import { Tours } from '../pages/Tours';
+
+// Home loads with the app. Every other screen is its own small download,
+// fetched in the background once Home is showing so tab switches stay instant.
+const pageLoaders = {
+  Admin: () => import('../pages/Admin').then((module) => ({ default: module.Admin })),
+  Betting: () => import('../pages/Betting').then((module) => ({ default: module.Betting })),
+  CourseGuidePage: () => import('../pages/CourseGuidePage').then((module) => ({ default: module.CourseGuidePage })),
+  Matches: () => import('../pages/Matches').then((module) => ({ default: module.Matches })),
+  PublicCompetitions: () => import('../components/TourOperations').then((module) => ({ default: module.PublicCompetitions })),
+  Stats: () => import('../pages/Stats').then((module) => ({ default: module.Stats })),
+  Teams: () => import('../pages/Teams').then((module) => ({ default: module.Teams })),
+  TourInfo: () => import('../pages/TourInfo').then((module) => ({ default: module.TourInfo })),
+  Tours: () => import('../pages/Tours').then((module) => ({ default: module.Tours })),
+};
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function page<C extends ComponentType<any>>(load: () => Promise<{ default: C }>, fallback = 'Loading…') {
+  const Page = lazy(load) as unknown as ComponentType<ComponentProps<C>>;
+  return (props: ComponentProps<C>) => <Suspense fallback={<p className="card" role="status">{fallback}</p>}><Page {...props} /></Suspense>;
+}
+
+const Admin = page(pageLoaders.Admin, 'Loading admin…');
+const Betting = page(pageLoaders.Betting);
+const CourseGuidePage = page(pageLoaders.CourseGuidePage);
+const Matches = page(pageLoaders.Matches);
+const PublicCompetitions = page(pageLoaders.PublicCompetitions);
+const Stats = page(pageLoaders.Stats);
+const Teams = page(pageLoaders.Teams);
+const TourInfo = page(pageLoaders.TourInfo);
+const Tours = page(pageLoaders.Tours);
+
+export function preloadPublicPages() {
+  const { Admin: _admin, ...publicPages } = pageLoaders;
+  Object.values(publicPages).forEach((load) => { void load().catch(() => undefined); });
+}
 
 export type AppRoute = {
   path: string;
@@ -33,7 +59,7 @@ export const routes: AppRoute[] = [
   { path: '/betting', element: <Betting /> },
   { path: '/score', element: <Tours openCurrent /> },
   { path: '/stats', element: <Stats /> },
-  { path: '/admin', element: <Suspense fallback={<p className="card">Loading admin…</p>}><Admin /></Suspense> },
+  { path: '/admin', element: <Admin /> },
 ];
 
 export function routeForPath(pathname: string) {

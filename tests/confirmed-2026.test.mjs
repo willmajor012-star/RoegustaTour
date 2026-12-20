@@ -269,9 +269,9 @@ test('pool publication hides selections until explicitly opened and preserves th
   assert.equal(hidden.betMarkets.length,0);assert.equal(hidden.betOptions.length,0);assert.equal(hidden.bets.length,0);
   assert.equal(hidden.poolSchedule.length,6);assert.equal(hidden.poolSchedule.reduce((n,p)=>n+p.minimumStakePence,0),4500);
   const prizeFund={contributionPence:1000,rules:[],rounds:[{roundNumber:1,paidPer:'pair',payoutsPence:[1000]}]};
-  await db.query('update tours set prize_fund=$1 where id=$2',[JSON.stringify(prizeFund),tid]);
+  await db.query('update tours set prize_fund=$1 where id=$2',[JSON.stringify(prizeFund),tid]);publicData.clearPublicReadCache(client);
   assert.equal((await publicData.getCurrentTour(client)).prizeFund,undefined,'the superseded cash schedule is not published against the new programme');
-  await db.query('update tours set prize_fund=$1 where id=$2',[JSON.stringify({...prizeFund,programmeVersion:'confirmed-2026'}),tid]);
+  await db.query('update tours set prize_fund=$1 where id=$2',[JSON.stringify({...prizeFund,programmeVersion:'confirmed-2026'}),tid]);publicData.clearPublicReadCache(client);
   assert.equal((await publicData.getCurrentTour(client)).prizeFund.programmeVersion,'confirmed-2026');
   const market=config.markets.find((m)=>m.pool_key==='friday');
   await assert.rejects(db.query("select admin_set_tour_pool_status($1,$2,'open','QA')",[market.id,tid]),/Publish the competition draw/);

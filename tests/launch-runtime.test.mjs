@@ -150,7 +150,7 @@ test('public routes mount with realistic and empty data without render failures'
 });
 
 test('public stats never use unpublished result totals or crown an active-tour winner', async () => {
-  const { getAdvancedStatsBundle } = loadTs('netlify/functions/_publicData.ts');
+  const { getAdvancedStatsBundle, clearPublicReadCache } = loadTs('netlify/functions/_publicData.ts');
   const { calculateTourSummary } = loadTs('src/lib/advancedStats.ts');
   const tables = {
     tours: [{ id: 'tour', name: 'Launch tour', year: 2026, status: 'active', is_current_public: true }],
@@ -180,9 +180,9 @@ test('public stats never use unpublished result totals or crown an active-tour w
   const summary = calculateTourSummary('tour', bundle);
   assert.equal(summary.winningTeam, undefined);
   assert.equal(summary.teamScore.find((row) => row.team.id === 'a').points, .5);
-  tables.tours[0].status = 'complete';
+  tables.tours[0].status = 'complete'; clearPublicReadCache(supabase);
   assert.deepEqual((await getAdvancedStatsBundle(supabase)).tourTeamResults, []);
-  tables.matches[1].published = true;
+  tables.matches[1].published = true; clearPublicReadCache(supabase);
   assert.equal((await getAdvancedStatsBundle(supabase)).tourTeamResults[0].finalPoints, 1.5);
 });
 

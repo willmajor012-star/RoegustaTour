@@ -27,13 +27,19 @@ export function getSupabaseEnv(): SupabaseEnv {
  *
  * This helper uses SUPABASE_SECRET_KEY and must never be imported from browser/client code.
  */
+let sharedClient: { url: string; secretKey: string; client: SupabaseClient } | undefined;
+
 export function createServerSupabaseClient(): SupabaseClient {
   const { url, secretKey } = getSupabaseEnv();
-
-  return createClient(url, secretKey, {
+  // A warm function instance reuses one client (it holds no user session), so
+  // later requests skip client set-up and can reuse the open connection.
+  if (sharedClient?.url === url && sharedClient.secretKey === secretKey) return sharedClient.client;
+  const client = createClient(url, secretKey, {
     auth: {
       autoRefreshToken: false,
       persistSession: false,
     },
   });
+  sharedClient = { url, secretKey, client };
+  return client;
 }

@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { createServerSupabaseClient } from './_supabase';
+import { memo } from './_memo';
 
 declare const process: { env: Record<string, string | undefined> };
 
@@ -104,7 +105,11 @@ export async function readPublicAccessSession(event: PublicAccessEvent, supabase
   if (!constantTimeEqual(signature, expected)) return null;
   const session = decodeJson<{ exp: number; sv: number }>(payload);
   if (session.exp <= Math.floor(Date.now() / 1000)) return null;
-  const setting = await getPublicAccessSetting(supabase);
+  // Checked on every public request, so remember the session version briefly.
+  // A password change still signs old sessions out within 30 seconds, and a
+  // cookie from a newer password is checked against the database straight away.
+  let setting = await memo(supabase, 'public-access-setting', 30_000, () => getPublicAccessSetting(supabase));
+  if (session.sv > setting.sessionVersion) setting = await memo(supabase, 'public-access-setting', 30_000, () => getPublicAccessSetting(supabase), { refresh: true });
   if (session.sv !== setting.sessionVersion) return null;
   return session;
 }

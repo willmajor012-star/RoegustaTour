@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { AdminDataResponse } from '../lib/adminApi';
 import type { AdminTab } from '../lib/adminNavigation';
 import type { Tour } from '../lib/types';
+import { normalizeTeeTime } from '../lib/display';
 
 export type SetupStep = { tab: AdminTab; title: string; detail: string; done: boolean };
 
@@ -21,17 +22,21 @@ export function setupSteps(data: AdminDataResponse, tour: Tour): SetupStep[] {
   const itinerary = forTour(data.itineraryItems, tour.id);
   const captains = teams.filter((team) => team.captainPlayerId).length;
   const unassigned = attending.filter((player) => !members.some((member) => member.playerId === player.playerId)).length;
-  const published = teams.length > 0 && teams.every((team) => team.published) && rounds.length > 0 && rounds.every((round) => round.published);
+  const participants = data.matchParticipants.filter((participant) => matches.some((match) => match.id === participant.matchId));
+  // A match only counts as paired once players are on both sides.
+  const pairedMatches = matches.filter((match) => ['A', 'B'].every((side) => participants.some((participant) => participant.matchId === match.id && participant.side === side)));
+  const roundsComplete = rounds.filter((round) => round.courseName && round.roundDate && normalizeTeeTime(round.teeTime));
+  const published = teams.length > 0 && teams.every((team) => team.published) && rounds.length > 0 && rounds.every((round) => round.published) && matches.every((match) => match.published);
   const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
   return [
     { tab: 'Tour setup', title: 'Tour details', detail: [tour.location ?? 'Venue to add', tour.startDate && tour.endDate ? `${tour.startDate} to ${tour.endDate}` : 'dates to add'].join(' · '), done: Boolean(tour.location && tour.startDate && tour.endDate) },
     { tab: 'Squads & teams', title: 'Who’s coming & teams', detail: `${plural(attending.length, 'player')} attending · ${plural(teams.length, 'team')}, ${plural(captains, 'captain')}${unassigned ? ` · ${unassigned} not in a team yet` : ''}`, done: attending.length > 0 && teams.length >= 2 && captains >= 2 && unassigned === 0 },
     { tab: 'Courses', title: 'Courses', detail: courses.length ? `${plural(courses.length, 'course')} added` : 'Add the courses you are playing', done: courses.length > 0 },
-    { tab: 'Rounds & tee times', title: 'Rounds', detail: rounds.length ? `${plural(rounds.length, 'round')}: ${rounds.map((round) => round.name ?? `Round ${round.roundNumber}`).join(', ')}` : 'Add each round, its course, date, format and first tee', done: rounds.length > 0 },
-    { tab: 'Matches & pairings', title: 'Pairings & tee times', detail: matches.length ? `${plural(matches.length, 'match')} set up` : 'Pair players for each round', done: rounds.length > 0 && rounds.every((round) => matches.some((match) => match.roundId === round.id)) },
+    { tab: 'Rounds & tee times', title: 'Rounds', detail: rounds.length ? `${plural(rounds.length, 'round')}: ${rounds.map((round) => round.name ?? `Round ${round.roundNumber}`).join(', ')}${roundsComplete.length < rounds.length ? ` · ${rounds.length - roundsComplete.length} still need a course, date or first tee` : ''}` : 'Add each round, its course, date, format and first tee', done: rounds.length > 0 && roundsComplete.length === rounds.length },
+    { tab: 'Matches & pairings', title: 'Pairings & tee times', detail: matches.length ? `${plural(pairedMatches.length, 'match')} paired${pairedMatches.length < matches.length ? ` · ${matches.length - pairedMatches.length} still need players` : ''}` : 'Pair players for each round', done: rounds.length > 0 && pairedMatches.length === matches.length && rounds.every((round) => pairedMatches.some((match) => match.roundId === round.id)) },
     { tab: 'Bet Punto', title: 'Bet Punto: one pool per round', detail: rounds.length ? `${roundsWithPool.length} of ${plural(rounds.length, 'round')} have a pool · each pool appears once its round has a first tee time` : 'Each round gets its own pool automatically once it has a first tee time', done: rounds.length > 0 && roundsWithPool.length === rounds.length },
     { tab: 'Tour itinerary', title: 'Itinerary', detail: itinerary.length ? `${plural(itinerary.length, 'item')} (flights, dinners, transfers)` : 'Flights, accommodation, dinners and transfers', done: itinerary.length > 0 },
-    { tab: 'Setup checklist', title: 'Publish to the app', detail: published ? 'Teams and rounds are visible to everyone' : 'Teams and rounds stay hidden until you publish', done: published },
+    { tab: 'Setup checklist', title: 'Publish to the app', detail: published ? 'Teams, rounds and pairings are visible to everyone' : 'Teams, rounds and pairings stay hidden until you publish', done: published },
   ];
 }
 

@@ -45,6 +45,22 @@ function countdownParts(start?: Date, end?: Date, status?: string) {
   };
 }
 
+// Only the countdown ticks every second, so the rest of the home page is not
+// re-rendered (and its match lists re-filtered) sixty times a minute.
+function Countdown({ start, end, status }: { start?: Date; end?: Date; status?: string }) {
+  const [, setTick] = useState(0);
+  useEffect(() => {
+    const interval = window.setInterval(() => setTick((value) => value + 1), 1000);
+    return () => window.clearInterval(interval);
+  }, []);
+  const countdown = countdownParts(start, end, status);
+  return 'state' in countdown ? <strong>{countdown.state}</strong> : <div className="countdown-grid">
+    <span><b>{countdown.days}</b><small>days</small></span>
+    <span><b>{countdown.hours}</b><small>hours</small></span>
+    <span><b>{countdown.minutes}</b><small>minutes</small></span>
+    <span><b>{countdown.seconds}</b><small>seconds</small></span>
+  </div>;
+}
 
 function latestCompletedRound(rounds: Round[], matches: Match[]) {
   return rounds
@@ -76,7 +92,6 @@ export function teamScoreRows(scores: TeamScoreRow[], teams: TourTeam[]): TeamSc
 
 export function Dashboard() {
   const { data, loading, error } = usePublicData(fetchPublicDashboard);
-  const [, setTick] = useState(0);
   const activeData = data ?? emptyDashboardData;
   const tour = activeData.tour;
   const rounds = activeData.rounds;
@@ -105,7 +120,6 @@ export function Dashboard() {
   const latestRound = latestCompletedRound(rounds, visibleMatches);
   const latestResult = latestRound ? undefined : ([...visibleMatches].filter((match) => match.status === 'complete').sort((a, b) => (getScheduledDate(roundById.get(b.roundId)?.roundDate, b.teeTime)?.getTime() ?? 0) - (getScheduledDate(roundById.get(a.roundId)?.roundDate, a.teeTime)?.getTime() ?? 0) || b.matchNumber - a.matchNumber)[0] ?? activeData.recentResults[0]);
   const { start: tourStart, end: tourEnd, complete: tourComplete, live: tourLive } = tourLifecycle(tour);
-  const countdown = countdownParts(tourStart, tourEnd, tour?.status);
   const upNextFormat = nextRound?.formatLabel ?? (nextTee?.match.format ? formatMatchFormat(nextTee.match.format) : undefined) ?? 'Format TBC';
   const upNextTime = normalizeTeeTime(nextTee?.match.teeTime) ?? normalizeTeeTime(nextRound?.teeTime) ?? 'TBC';
   const roundStartIso = nextRound?.roundDate ? zonedLocalDateTimeToIso(nextRound.roundDate, upNextTime, tour?.timezone ?? 'Europe/Lisbon') : undefined;
@@ -114,11 +128,6 @@ export function Dashboard() {
     && Date.now() >= Date.parse(roundStartIso) && Date.now() <= Date.parse(roundEndIso) + 59_999;
   const tourCourses = courseGuidesForTour(tour, rounds, activeData.tourCourses)
     .filter((course) => course.showOnHome !== false);
-
-  useEffect(() => {
-    const interval = window.setInterval(() => setTick((value) => value + 1), 1000);
-    return () => window.clearInterval(interval);
-  }, []);
 
   if (!data) return <div className="page-stack dashboard-page"><p className={`card${error ? ' form-error' : ''}`} role="status">{error ? 'Tour data could not be loaded. Please refresh.' : 'Loading tour…'}</p></div>;
 
@@ -135,12 +144,7 @@ export function Dashboard() {
     {error && <p className="card form-error">Data could not be loaded. Please refresh.</p>}
     <section className="countdown-card card home-intro-card">
       <p className="eyebrow">Next tour</p>
-      {'state' in countdown ? <strong>{countdown.state}</strong> : <div className="countdown-grid">
-        <span><b>{countdown.days}</b><small>days</small></span>
-        <span><b>{countdown.hours}</b><small>hours</small></span>
-        <span><b>{countdown.minutes}</b><small>minutes</small></span>
-        <span><b>{countdown.seconds}</b><small>seconds</small></span>
-      </div>}
+      <Countdown start={tourStart} end={tourEnd} status={tour?.status} />
       <span>{formatTourDisplayName(tour)}{tour?.location ? ` · ${tour.location}` : ''}</span>
     </section>
     <LastTourCard />
@@ -157,12 +161,7 @@ export function Dashboard() {
 
     {!tourComplete && <section className="countdown-card card home-intro-card">
       <p className="eyebrow">{tourLive ? 'Live now' : 'Tour countdown'}</p>
-      {'state' in countdown ? <strong>{countdown.state}</strong> : <div className="countdown-grid">
-        <span><b>{countdown.days}</b><small>days</small></span>
-        <span><b>{countdown.hours}</b><small>hours</small></span>
-        <span><b>{countdown.minutes}</b><small>minutes</small></span>
-        <span><b>{countdown.seconds}</b><small>seconds</small></span>
-      </div>}
+      <Countdown start={tourStart} end={tourEnd} status={tour?.status} />
       <span>{formatTourDisplayName(tour)}</span>
     </section>}
 
