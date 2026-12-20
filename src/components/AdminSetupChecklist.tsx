@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { AdminDataResponse } from '../lib/adminApi';
 import type { AdminTab } from '../lib/adminNavigation';
 import type { Tour } from '../lib/types';
+import { normalizeTeeTime } from '../lib/display';
 
 export type SetupStep = { tab: AdminTab; title: string; detail: string; done: boolean };
 
@@ -24,7 +25,7 @@ export function setupSteps(data: AdminDataResponse, tour: Tour): SetupStep[] {
   const participants = data.matchParticipants.filter((participant) => matches.some((match) => match.id === participant.matchId));
   // A match only counts as paired once players are on both sides.
   const pairedMatches = matches.filter((match) => ['A', 'B'].every((side) => participants.some((participant) => participant.matchId === match.id && participant.side === side)));
-  const roundsComplete = rounds.filter((round) => round.courseName && round.roundDate && round.teeTime);
+  const roundsComplete = rounds.filter((round) => round.courseName && round.roundDate && normalizeTeeTime(round.teeTime));
   const published = teams.length > 0 && teams.every((team) => team.published) && rounds.length > 0 && rounds.every((round) => round.published) && matches.every((match) => match.published);
   const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
   return [
