@@ -17,7 +17,7 @@ function weatherSymbol({ code, isDay }: WeatherHour) {
   return '—';
 }
 
-export function Weather() {
+export function Weather({ embedded = false }: { embedded?: boolean }) {
   const { data, loading, error, refresh } = usePublicData(fetchPublicTourWeather, { refreshMs: 15 * 60_000 });
   const [selectedDate, setSelectedDate] = useState('');
   const forecast = data?.forecast;
@@ -36,7 +36,7 @@ export function Weather() {
   const activeDate = days.has(selectedDate) ? selectedDate : dateKey.format(Date.now());
   const activeHours = days.get(activeDate) ?? [...days.values()][0] ?? [];
   return <div className="page-stack weather-page">
-    <PageHeader title="Weather" eyebrow={data?.location ?? 'Active tour'} />
+    {embedded ? null : <PageHeader title="Weather" eyebrow={data?.location ?? 'Active tour'} />}
     {loading && !data ? <p className="card" role="status">Loading hourly forecast…</p> : null}
     {data?.status === 'unconfirmed' ? <p className="card">The forecast will appear once accommodation is confirmed in the itinerary.</p> : null}
     {data?.status === 'location_required' ? <p className="card">The organiser needs to set the forecast location for the confirmed accommodation.</p> : null}

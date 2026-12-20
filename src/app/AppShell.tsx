@@ -22,8 +22,8 @@ type AppHistoryState = {
 
 function backFallback(path: string) {
   if (path.startsWith('/courses/')) return '/courses';
-  if (path === '/competitions') return '/tours/current';
-  if (path.startsWith('/tours/') || path === '/courses' || path === '/teams' || path === '/info') return '/tours';
+  if (path === '/competitions' || path === '/teams') return '/matches';
+  if (path.startsWith('/history/') || path.startsWith('/tours/') || path === '/stats' || path === '/tours') return '/history';
   return '/';
 }
 

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { readFileSync } from 'node:fs';
 
-const bettingPageSource = readFileSync('src/pages/Betting.tsx', 'utf8');
+const bettingPageSource = readFileSync('src/pages/Betting.tsx', 'utf8') + readFileSync('src/components/BetLeaderboard.tsx', 'utf8');
 
 function deriveWinningSide(pointsSideA, pointsSideB) {
   if (pointsSideA > pointsSideB) return 'A';

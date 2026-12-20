@@ -26,7 +26,7 @@ test('the entire home team score card opens the current tour overview', async ()
     await act(async()=>card.querySelector('h2').click());
     assert.equal(window.location.pathname,'/tours/current');
     assert(document.querySelector('.selected-tour-hero'));
-    assert.deepEqual([...document.querySelectorAll('.tour-detail-switch button')].map((b)=>b.textContent),['Overview','Results','Teams','Leaderboard']);
+    assert.deepEqual([...document.querySelectorAll('.tour-detail-switch button')].map((b)=>b.textContent),['Overview','Results','Teams','Players']);
   } finally {await act(async()=>root.unmount());globalThis.fetch=originalFetch;window.history.replaceState(null,'','/');}
 });
 
@@ -228,10 +228,12 @@ test('tour cards and overview agree on date-aware final winners', async () => {
       const root = createRoot(document.getElementById('root'));
       try {
         await act(async () => root.render(React.createElement(Tours)));
-        const card = document.querySelector('.tour-archive-card');
-        assert.equal(card.querySelector('.tour-status-badge').textContent, scenario.ended ? 'Final' : 'Live');
-        assert.ok(card.textContent.includes(scenario.outcome), card.textContent);
-        await act(async () => card.click());
+        // Finished tours are listed in the roll of honour; unfinished ones keep a status card.
+        const card = document.querySelector(scenario.ended ? '.roll-of-honour-list a' : '.tour-archive-card');
+        if (!scenario.ended) assert.equal(card.querySelector('.tour-status-badge').textContent, 'Live');
+        assert.ok(card.textContent.includes(scenario.ended ? (scenario.points[0] > scenario.points[1] ? 'Alpha' : 'Shared / TBC') : scenario.outcome), card.textContent);
+        assert.equal(card.getAttribute('href'), '/history/2026');
+        await act(async () => root.render(React.createElement(Tours, { tourYear: 2026 })));
         const winnerStat = [...document.querySelectorAll('.tour-overview-grid article')].find((entry) => entry.querySelector('span').textContent === 'Winner');
         assert.equal(winnerStat.querySelector('strong').textContent, scenario.ended ? scenario.outcome : 'TBC');
         assert.equal(document.querySelector('.selected-tour-hero > div > strong')?.textContent, scenario.ended && scenario.points[0] > scenario.points[1] ? 'Alpha won' : undefined);

@@ -1,7 +1,7 @@
 import { formatPenceCurrency, getBetStakePence } from '../lib/betting';
 import type { PublicBetMarketsResponse } from '../lib/publicApi';
 
-export function TourPayouts({ data }: { data: Omit<PublicBetMarketsResponse, 'source'> }) {
+export function TourPayouts({ data, open = false }: { data: Omit<PublicBetMarketsResponse, 'source'>; open?: boolean }) {
   const rounds = data.tour?.prizeFund?.rounds ?? [];
   const rows = data.players.map(p => ({ id: p.id, name: p.displayName, prizes: rounds.map(() => 0), stake: 0, returns: 0 }));
   const byId = new Map(rows.map(row => [row.id, row]));
@@ -35,7 +35,7 @@ export function TourPayouts({ data }: { data: Omit<PublicBetMarketsResponse, 'so
   const sum = (value: (row: typeof players[number]) => number) => money(players.reduce((n, row) => n + value(row), 0));
   const combined = (row: typeof players[number]) => row.prizeTotal + row.netBet;
   const ordered = (value: typeof combined) => [...players].sort((a, b) => value(b) - value(a) || a.name.localeCompare(b.name));
-  return <details className="card tour-payouts">
+  return <details className="card tour-payouts" open={open}>
     <summary><strong>Tour prizes and net payouts</strong></summary>
     <p>Pair prizes are split equally. Net betting is returns less stakes on settled markets. Total net is prizes plus net betting.</p>
     {unmatched > 0 && <p>{unmatched} prize or betting entries could not be matched to a player.</p>}

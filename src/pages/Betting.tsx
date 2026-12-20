@@ -3,6 +3,7 @@ import { poolCommitment } from '../lib/tourOperations';
 import { useEffect, useMemo, useState } from 'react';
 import { BetMarketCard } from '../components/BetMarketCard';
 import { PageHeader } from '../components/PageHeader';
+import { BetLeaderboard } from '../components/BetLeaderboard';
 import { fetchPublicBetMarkets, savePublicBet, type PublicBetMarketsResponse } from '../lib/publicApi';
 import { usePublicData } from '../lib/usePublicData';
 import { buildBetPuntoBettorSummaries, formatPenceCurrency, formatStakeCurrency, isMarketPubliclyEditable } from '../lib/betting';
@@ -21,10 +22,10 @@ function marketStatusLabel(status?: string) {
   return 'Unavailable';
 }
 
-function netPositionLabel(netPence: number) {
-  if (netPence > 0) return `Up ${formatPenceCurrency(netPence)}`;
-  if (netPence < 0) return `Down ${formatPenceCurrency(Math.abs(netPence))}`;
-  return 'Even';
+const poolOrder = ['friday', 'par3', 'saturday', 'sunday', 'monday', 'combined'];
+
+function timeZoneCity(timeZone?: string) {
+  return timeZone?.split('/').pop()?.replace(/_/g, ' ') ?? 'local';
 }
 
 const emptyBettingData: Omit<PublicBetMarketsResponse, 'source'> = { tour: undefined, rounds: [], players: [], tourPlayers: [], betMarkets: [], betOptions: [], bets: [] };
@@ -74,10 +75,7 @@ export function Betting() {
     return bettorOptions.find((player) => normalizeBettorInput(player.displayName) === normalizedInput || (player.nickname && normalizeBettorInput(player.nickname) === normalizedInput));
   }, [bettorName, bettorOptions]);
   const bettorSummaries = useMemo(() => buildBetPuntoBettorSummaries(activeData.betMarkets, activeData.betOptions, bets, mandatoryBettorNames, activeData.rounds), [activeData.betMarkets, activeData.betOptions, activeData.rounds, bets, mandatoryBettorNames]);
-  const leaderboard = useMemo(() => [...bettorSummaries].sort((a, b) => b.netPence - a.netPence || b.settledPayoutPence - a.settledPayoutPence || a.bettorName.localeCompare(b.bettorName)), [bettorSummaries]);
-  const settledDuePence = bettorSummaries.reduce((total, summary) => total + summary.settledPayoutPence, 0);
-  const totalStakePence = bettorSummaries.reduce((total, summary) => total + summary.totalStakePence, 0);
-  const pendingStakePence = bettorSummaries.reduce((total, summary) => total + summary.pendingStakePence, 0);
+  const tourTimeZone = activeData.tour?.timezone ?? 'Europe/Lisbon';
   const myBets = useMemo(() => {
     const normalizedInput = normalizeBettorInput(bettorName);
     const normalizedDisplayName = normalizeBettorInput(selectedBettorPlayer?.displayName ?? bettorName);
@@ -167,14 +165,23 @@ export function Betting() {
     }
   };
 
+  const noMarketsYet = !loading && !error && data && activeData.betMarkets.length === 0;
+  const myCommitments = selectedBettorPlayer ? scopedPools.map((m) => ({ market: m, ...poolCommitment(m, selectedBettorPlayer.id, bets) })) : [];
+  const myShortfallPence = myCommitments.reduce((sum, c) => sum + c.shortfall, 0);
+
   return (
     <div className="page-stack betting-page">
       <PageHeader className="bet-punto-header" eyebrow="Friendly tour betting" title="Bet Punto" />
-      {data && !error && <TourPayouts data={activeData} />}
       {loading && <p className="card">Loading Bet Punto markets…</p>}
       {error && <p className="card form-error">{error}</p>}
-      <section className="card bettor-identity-card">
-        <div><p className="eyebrow">Step one</p><h3>Who are you?</h3><p>Your selection is remembered on this device.</p></div>
+      {noMarketsYet ? <section className="card bet-off-season">
+        <p className="eyebrow">{activeData.tour ? `${activeData.tour.year} · ${activeData.tour.location ?? ''}` : 'Next tour'}</p>
+        <h2>Bet Punto opens nearer the tour</h2>
+        <p>Pools appear here once the organisers publish the draw and open betting.</p>
+        <a className="app-action app-action-secondary" href="/history">See past winners and payouts</a>
+      </section> : null}
+      {!noMarketsYet && <section className="card bettor-identity-card">
+        <div><p className="eyebrow">Your Bet Punto</p><h3>{selectedBettorPlayer ? selectedBettorPlayer.displayName : 'Who are you?'}</h3><p>{selectedBettorPlayer ? (myCommitments.length ? (myShortfallPence > 0 ? `${formatPenceCurrency(myShortfallPence)} still to place to meet the minimums.` : 'All minimum bets placed.') : 'Remembered on this device.') : 'Choose your name once. It is remembered on this device.'}</p></div>
         <label className="name-picker">
           Your name
           <select value={selectedBettorPlayer?.displayName ?? ''} onChange={(event) => saveName(event.target.value)}>
@@ -182,44 +189,15 @@ export function Betting() {
             {bettorOptions.map((player) => <option key={player.id} value={player.displayName}>{player.displayName}{player.nickname ? ` · ${player.nickname}` : ''}</option>)}
           </select>
         </label>
-        {!loading ? <small>{poolSchedule.length ? '£45 minimum over six pools, in £5 increments. You are free to bet more.' : '£10 minimum across all required markets on each playing day. Stakes are in £5 increments and additional bets are allowed before each market closes.'}</small> : null}
-      </section>
-      {poolSchedule.length > 0 ? <section className="card public-pool-schedule"><h3>Minimum bets &amp; cutoffs</h3><p>Portugal local time. Pools open after the draw is published and betting is opened.</p><div>{[...poolSchedule].sort((a,b) => ['friday','par3','saturday','sunday','monday','combined'].indexOf(a.poolKey)-['friday','par3','saturday','sunday','monday','combined'].indexOf(b.poolKey)).map((m) => <article key={m.poolKey}><div><strong>{m.title}</strong><small>{m.open ? 'Open' : m.status === 'settled' ? 'Settled' : m.status === 'closed' || Date.parse(m.closesAt) <= Date.now() ? 'Closed' : m.awaitingDraw ? 'Opens after the draw' : 'Not open yet'}</small></div><b>{formatPenceCurrency(m.minimumStakePence)}</b><time>{new Date(m.closesAt).toLocaleString('en-GB', { timeZone: 'Europe/Lisbon', weekday: 'short', hour: '2-digit', minute: '2-digit' })}</time></article>)}</div><small>Total minimum: {formatPenceCurrency(tourMinimumPence)} each. Any shortfall goes on your own selection at cutoff.</small></section> : null}
-      {selectedBettorPlayer && scopedPools.length ? <section className="card"><h3>Your pool commitments</h3>{scopedPools.map((m) => { const v = poolCommitment(m, selectedBettorPlayer.id, bets); return <p key={m.id}><strong>{m.title}</strong> · {formatPenceCurrency(v.staked)} staked · {v.complete ? 'Complete' : formatPenceCurrency(v.shortfall) + ' to go'}</p>; })}</section> : null}
-      {!loading && !error && <>
+        {myCommitments.length ? <ul className="bet-commitment-list">{myCommitments.map(({ market, staked, complete, shortfall }) => <li key={market.id} className={complete ? 'is-complete' : ''}><span>{market.title}</span><b>{complete ? '✓ ' + formatPenceCurrency(staked) : formatPenceCurrency(shortfall) + ' to go'}</b></li>)}</ul> : null}
+      </section>}
+      {!loading && !error && !noMarketsYet && <>
         <section className="market-section active-market-section">
           <div className="section-heading"><div><p className="eyebrow">Open now</p><h2>Place a bet</h2></div><strong>{openMarkets.length} market{openMarkets.length === 1 ? '' : 's'}</strong></div>
-          {openMarkets.length === 0 ? <p className="card">Betting is not open yet. Selections will appear here when each pool opens.</p> : openMarkets.map((market) => {
+          {openMarkets.length === 0 ? <p className="card">Nothing is open right now. Selections appear here when each pool opens.</p> : openMarkets.map((market) => {
             const round = activeData.rounds.find((candidate) => candidate.id === market.roundId);
             return <BetMarketCard key={market.id} market={market} round={round} timeZone={activeData.tour?.timezone} options={activeData.betOptions.filter((option) => option.marketId === market.id)} bets={bets} bettorName={selectedBettorPlayer?.displayName ?? ''} onSubmit={submit} submitMessage={submitMessages[market.id]} />;
           })}
-        </section>
-
-        <section className="card bet-tour-ledger">
-          <div className="section-heading">
-            <div><p className="eyebrow">Live tour tally</p><h2>Bet Punto leaderboard</h2></div>
-            <strong>{leaderboard.length} player{leaderboard.length === 1 ? '' : 's'}</strong>
-          </div>
-          <div className="bet-ledger-totals">
-            <div><span>Total staked</span><strong>{formatPenceCurrency(totalStakePence)}</strong></div>
-            <div><span>Payouts</span><strong>{formatPenceCurrency(settledDuePence)}</strong></div>
-            <div><span>Still live</span><strong>{formatPenceCurrency(pendingStakePence)}</strong></div>
-          </div>
-          <div className="bet-ledger-list">
-            {leaderboard.length === 0 ? <p>No bets have been staked yet.</p> : leaderboard.map((summary, index) => <article className="bet-ledger-row" key={summary.bettorName}>
-              <span className="bet-ledger-rank">{index + 1}</span>
-              <div className="bet-ledger-player">
-                <strong>{summary.bettorName}</strong>
-                <small>{summary.totalBets} bet{summary.totalBets === 1 ? '' : 's'}{summary.automaticDefaultStakePence > 0 ? ` · ${formatPenceCurrency(summary.automaticDefaultStakePence)} automatic` : ''}</small>
-              </div>
-              <dl>
-                <div><dt>Staked</dt><dd>{formatPenceCurrency(summary.totalStakePence)}</dd></div>
-                <div><dt>Payout</dt><dd>{formatPenceCurrency(summary.settledPayoutPence)}</dd></div>
-                <div className={`bet-ledger-net ${summary.netPence > 0 ? 'positive' : summary.netPence < 0 ? 'negative' : 'neutral'}`}><dt>Net</dt><dd>{netPositionLabel(summary.netPence)}</dd></div>
-              </dl>
-            </article>)}
-          </div>
-          <small>Running tour position includes all stakes and settled payouts. Any payment is handled offline after the tour.</small>
         </section>
 
         <section className="card bet-tracker-card">
@@ -233,6 +211,15 @@ export function Betting() {
           return <article key={bet.id}><strong>{market?.title ?? 'Bet Punto market'}</strong><span>{option?.label ?? 'Option'} · {formatStakeCurrency(bet)} · {marketStatusLabel(market?.status)}{round ? ` · Round ${round.roundNumber}` : ''}</span>{bet.entrySource === 'automatic_default' ? <small>Automatic cutoff bet</small> : bet.comment ? <small>{bet.comment}</small> : null}{editable && editingBetId !== bet.id ? <div className="chip-list"><button className="pill" type="button" onClick={() => beginEditBet(bet)}>Edit pick</button><button className="pill" type="button" disabled={changingBet} onClick={() => void changeBet(() => voidBet(bet))}>Cancel pick</button></div> : null}{editable && editingBetId === bet.id ? <div className="bet-form"><select value={editDraft.optionId} onChange={(event) => setEditDraft({ ...editDraft, optionId: event.target.value })}>{activeData.betOptions.filter((candidate) => candidate.marketId === bet.marketId && candidate.active !== false).map((candidate) => <option key={candidate.id} value={candidate.id}>{candidate.label}</option>)}</select><input inputMode="decimal" value={editDraft.stake} onChange={(event) => setEditDraft({ ...editDraft, stake: event.target.value })} /><input value={editDraft.comment} onChange={(event) => setEditDraft({ ...editDraft, comment: event.target.value })} /><button type="button" disabled={changingBet} onClick={() => void changeBet(() => editBet(bet))}>Save edit</button><button type="button" onClick={() => setEditingBetId(null)}>Cancel edit</button></div> : null}</article>;
           })}</div>}
         </section>
+
+        <BetLeaderboard summaries={bettorSummaries} />
+        <TourPayouts data={activeData} />
+
+        {poolSchedule.length > 0 ? <details className="card public-pool-schedule">
+          <summary><strong>Rules, minimums and cutoffs</strong></summary>
+          <p>{formatPenceCurrency(tourMinimumPence)} minimum each across {poolSchedule.length} pools, in £5 steps. You are free to bet more. Any shortfall goes on your own selection at cutoff. Times are {timeZoneCity(tourTimeZone)} local time.</p>
+          <div>{[...poolSchedule].sort((a, b) => poolOrder.indexOf(a.poolKey) - poolOrder.indexOf(b.poolKey)).map((m) => <article key={m.poolKey}><div><strong>{m.title}</strong><small>{m.open ? 'Open' : m.status === 'settled' ? 'Settled' : m.status === 'closed' || Date.parse(m.closesAt) <= Date.now() ? 'Closed' : m.awaitingDraw ? 'Opens after the draw' : 'Not open yet'}</small></div><b>{formatPenceCurrency(m.minimumStakePence)}</b><time>{new Date(m.closesAt).toLocaleString('en-GB', { timeZone: tourTimeZone, weekday: 'short', hour: '2-digit', minute: '2-digit' })}</time></article>)}</div>
+        </details> : <p className="card bet-rules-note"><small>£10 minimum across the required markets on each playing day, in £5 steps. Extra bets are allowed before each market closes.</small></p>}
 
         {awaitingMarkets.length > 0 && <section className="market-section awaiting-market-section">
           <div className="section-heading"><div><p className="eyebrow">Closed</p><h2>Awaiting results</h2></div></div>

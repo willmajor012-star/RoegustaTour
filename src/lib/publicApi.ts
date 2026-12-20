@@ -202,6 +202,7 @@ export const fetchPublicMatches = () => fetchPublicJson<PublicMatchesResponse>('
 export const fetchPublicPlayers = () => fetchPublicJson<PublicPlayersResponse>('/.netlify/functions/public-players');
 export const fetchPublicCourses = () => fetchPublicJson<PublicCoursesResponse>('/.netlify/functions/public-courses');
 export const fetchPublicBetMarkets = () => fetchPublicJson<PublicBetMarketsResponse>('/.netlify/functions/public-bet-markets');
+export const fetchPublicBetMarketsForTour = (tourId: string) => fetchPublicJson<PublicBetMarketsResponse>(`/.netlify/functions/public-bet-markets?tourId=${encodeURIComponent(tourId)}`);
 export const fetchPublicAdvancedStats = () => fetchPublicJson<PublicAdvancedStatsResponse>('/.netlify/functions/public-advanced-stats');
 export const fetchPublicWinPrediction = () => fetchPublicJson<PublicResponse<{ prediction?: WinPrediction }>>('/.netlify/functions/public-win-prediction');
 export const fetchPublicTourWeather = () => fetchPublicJson<PublicResponse<import('./tourWeather').TourWeather>>('/.netlify/functions/public-tour-weather');

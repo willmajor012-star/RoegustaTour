@@ -14,10 +14,10 @@ type Action = (action: string, payload: Record<string, unknown>) => Promise<void
 export function useTourOperations(tourId?: string, admin = false) {
   const [bundle, setBundle] = useState<OpsBundle>(); const [error, setError] = useState(''); const [busy, setBusy] = useState(false); const [message, setMessage] = useState(''); const [refreshCount, setRefreshCount] = useState(0); const currentTour = useRef(tourId); currentTour.current = tourId;
   useEffect(() => { let current = true; setError('');
-    const read = () => fetch(admin ? '/.netlify/functions/admin-tour-operations?tourId=' + tourId : '/.netlify/functions/public-tour-operations', { headers: admin ? getAdminAuthorizationHeaders() : {} }).then(async (r) => { const value = await r.json(); if (!r.ok) throw new Error(value.message ?? 'Could not load tour competitions.'); if (current && value.tour && value.state?.competitions && value.state?.accommodation) setBundle(value); }).catch((e) => { if (current) setError(e.message); });
+    const read = () => fetch(admin ? '/.netlify/functions/admin-tour-operations?tourId=' + tourId : '/.netlify/functions/public-tour-operations' + (tourId ? '?tourId=' + encodeURIComponent(tourId) : ''), { headers: admin ? getAdminAuthorizationHeaders() : {} }).then(async (r) => { const value = await r.json(); if (!r.ok) throw new Error(value.message ?? 'Could not load tour competitions.'); if (current && value.tour && value.state?.competitions && value.state?.accommodation) setBundle(value); }).catch((e) => { if (current) setError(e.message); });
     void read();
     const refresh = () => { if (!admin && document.visibilityState === 'visible' && navigator.onLine) void read(); };
-    const interval = admin ? undefined : window.setInterval(refresh, 30000);
+    const interval = admin || tourId ? undefined : window.setInterval(refresh, 30000);
     window.addEventListener(PUBLIC_DATA_REFRESH_EVENT, refresh); window.addEventListener('online', refresh);
     return () => { current = false; if (interval) window.clearInterval(interval); window.removeEventListener(PUBLIC_DATA_REFRESH_EVENT, refresh); window.removeEventListener('online', refresh); };
   }, [tourId, admin, refreshCount]);
