@@ -66,3 +66,19 @@ a.tour-archive-card,a.current-tour-feature{text-decoration:none}
 .public-pool-schedule summary{cursor:pointer}
 .stats-scope{grid-template-columns:1fr}
 @media (min-width:760px){.home-quick-links{grid-template-columns:repeat(3,1fr)}}
+
+/* Admin setup checklist */
+.admin-setup-steps{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:8px}
+.admin-setup-steps li{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px;align-items:center;padding:12px;border-radius:16px;border:1px solid rgba(184,154,93,.3);background:rgba(255,255,255,.55)}
+.admin-setup-steps li.is-next{border-color:var(--rt-gold);box-shadow:inset 4px 0 0 var(--rt-gold)}
+.admin-setup-steps li div{display:grid;gap:2px;min-width:0}.admin-setup-steps small{color:var(--rt-ink-muted,#666)}
+.admin-setup-mark{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;font-weight:800;background:var(--rt-green-100);color:var(--rt-green-900)}
+.admin-setup-steps li.is-done .admin-setup-mark{background:var(--rt-green-900);color:var(--rt-cream)}
+.admin-setup-steps button{border:0;border-radius:999px;background:var(--rt-green-900);color:var(--rt-cream);padding:9px 14px;font-weight:700}
+.admin-setup-steps li.is-done button{background:transparent;color:var(--rt-green-900);border:1px solid var(--rt-stone)}
+.admin-step-back{display:flex;align-items:center;gap:12px}.admin-step-back button{border:1px solid var(--rt-stone);background:#fff;border-radius:999px;padding:9px 14px;font-weight:700}
+.admin-workspace-navigation .admin-workspace-nav{grid-template-columns:repeat(3,minmax(0,1fr))}
+.admin-workspace-navigation .admin-workspace-nav button.selected{background:var(--rt-green-900);color:var(--rt-cream)}
+.admin-workspace-navigation .admin-workspace-nav button.selected strong{color:var(--rt-cream)}
+.admin-workspace-navigation .admin-workspace-nav button.selected small{color:rgba(245,241,232,.8)}
+@media (max-width:420px){.admin-workspace-navigation .admin-workspace-nav button small{display:none}.admin-workspace-navigation .admin-workspace-nav button{min-height:48px;text-align:center}}

@@ -192,7 +192,7 @@ export async function rehearseTourUi(db, snapshot) {
     const { Admin } = loadTs('src/pages/Admin.tsx');
     await act(async () => root.render(React.createElement(Admin)));
     await flush();
-    assert.equal(document.querySelectorAll('.admin-workspace-nav button').length, 6);
+    assert.equal(document.querySelectorAll('.admin-workspace-nav button').length, 3);
     assert.equal(document.querySelector('.live-desk-header select').value, data.rounds.at(-1).id, 'the tour round selection survives remounting the desk');
     // Use the production Admin loading boundary, not the simplified desk fixture.
     // Saving a prize refreshes Admin while an unrelated match still has edits.
@@ -231,12 +231,17 @@ export async function rehearseTourUi(db, snapshot) {
     assert.equal(document.querySelector('.admin-live-desk'), liveDesk);
     assert.equal(document.querySelector('.live-result-text select').value, 'AS', 'retry preserves the unsaved result');
     assert.equal(liveDesk.parentElement.hasAttribute('inert'), false);
-    for (let workspace = 0; workspace < 6; workspace++) {
+    // Setup steps open from its checklist (all but the final Publish button);
+    // More uses a tab row. Visit every view either way.
+    const views = () => [...document.querySelectorAll('.admin-subsection-nav button'), ...[...document.querySelectorAll('.admin-setup-steps li')].slice(0, -1).map((step) => step.querySelector('button'))];
+    for (let workspace = 0; workspace < 3; workspace++) {
       await act(async () => document.querySelectorAll('.admin-workspace-nav button')[workspace].click());
       await flush();
-      const count = document.querySelectorAll('.admin-subsection-nav button').length;
+      const count = views().length;
       for (let section = 0; section < count; section++) {
-        await act(async () => document.querySelectorAll('.admin-subsection-nav button')[section].click());
+        const back = [...document.querySelectorAll('.admin-step-back button')][0];
+        if (back) { await act(async () => back.click()); await flush(); }
+        await act(async () => views()[section].click());
         await flush();
         assert.ok(document.body.textContent.trim().length > 100);
         const marketEditor = [...document.querySelectorAll('details')].find((details) => details.querySelector(':scope > summary')?.textContent === 'Prepare or edit betting markets');

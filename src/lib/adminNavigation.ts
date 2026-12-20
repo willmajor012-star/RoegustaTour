@@ -14,57 +14,49 @@ export type AdminTab =
   | 'Admin guide'
   | 'Settings'
   | 'Bet Punto'
-  | 'Handbook';
+  | 'Handbook'
+  | 'Setup checklist';
 
-export type AdminWorkspaceId = 'live' | 'tour' | 'people' | 'pairings' | 'bet-punto' | 'settings';
+// Three areas instead of six: get the next tour ready (Setup), run it on the
+// day (On tour), and everything rarely needed (More). Setup steps are opened
+// from the checklist, so they don't need a tab row of their own.
+export type AdminWorkspaceId = 'setup' | 'live' | 'more';
 
 export type AdminWorkspace = {
   id: AdminWorkspaceId;
   label: string;
   description: string;
-  tabs: Array<{ id: AdminTab; label: string; legacy?: boolean }>;
+  tabs: Array<{ id: AdminTab; label: string; legacy?: boolean; hidden?: boolean }>;
 };
 
 export const adminWorkspaces: AdminWorkspace[] = [
-  { id: 'live', label: 'Live', description: 'Results and playing winners', tabs: [] },
   {
-    id: 'tour',
-    label: 'Tour',
-    description: 'Details, golf and itinerary',
+    id: 'setup',
+    label: 'Setup',
+    description: 'Get the next tour ready, step by step',
     tabs: [
-      { id: 'Overview', label: 'Overview' },
-      { id: 'Tour setup', label: 'Tour details' },
-      { id: 'Courses', label: 'Courses' },
-      { id: 'Rounds & tee times', label: 'Rounds' },
+      { id: 'Setup checklist', label: 'Checklist' },
+      { id: 'Tour setup', label: 'Tour details', hidden: true },
+      { id: 'Squads & teams', label: 'Who’s coming & teams', hidden: true },
+      { id: 'Courses', label: 'Courses', hidden: true },
+      { id: 'Rounds & tee times', label: 'Rounds', hidden: true },
+      { id: 'Matches & pairings', label: 'Pairings & tee times', hidden: true },
+      { id: 'Bet Punto', label: 'Bet Punto pools', hidden: true },
+      { id: 'Tour itinerary', label: 'Itinerary', hidden: true },
+    ],
+  },
+  { id: 'live', label: 'On tour', description: 'Results, winners and payouts', tabs: [] },
+  {
+    id: 'more',
+    label: 'More',
+    description: 'Corrections, rooms, access and help',
+    tabs: [
+      { id: 'Result entry', label: 'Result corrections' },
       { id: 'Competitions & scoring', label: 'Competitions & scoring' },
-      { id: 'Tour itinerary', label: 'Plan · Itinerary' },
-      { id: 'Rooms', label: 'Plan · Rooms' },
-    ],
-  },
-  {
-    id: 'people',
-    label: 'People',
-    description: 'Players, attendance and teams',
-    tabs: [
+      { id: 'Rooms', label: 'Rooms' },
+      { id: 'Pool compliance', label: 'Pool compliance' },
       { id: 'Player library', label: 'Player library' },
-      { id: 'Squads & teams', label: 'Attendance & teams' },
-    ],
-  },
-  {
-    id: 'pairings',
-    label: 'Pairings',
-    description: 'Tee sheets and corrections',
-    tabs: [
-      { id: 'Matches & pairings', label: 'Matches & tee times' },
-      { id: 'Result entry', label: 'Corrections' },
-    ],
-  },
-  { id: 'bet-punto', label: 'Bet Punto', description: 'Markets, tally and corrections', tabs: [{ id: 'Bet Punto', label: 'Markets & ledger' }, { id: 'Pool compliance', label: 'Pool compliance' }] },
-  {
-    id: 'settings',
-    label: 'Settings',
-    description: 'Access, help and archive tools',
-    tabs: [
+      { id: 'Overview', label: 'Tour summary' },
       { id: 'Settings', label: 'Access & resets' },
       { id: 'Admin guide', label: 'Admin guide' },
       { id: 'Handbook', label: 'Legacy archive', legacy: true },
@@ -73,7 +65,15 @@ export const adminWorkspaces: AdminWorkspace[] = [
 ];
 
 export function visibleWorkspaceTabs(workspace: AdminWorkspace, showLegacy: boolean) {
-  return workspace.tabs.filter((tab) => showLegacy || !tab.legacy);
+  return workspace.tabs.filter((tab) => !tab.hidden && (showLegacy || !tab.legacy));
+}
+
+export function workspaceForTab(tab: AdminTab): AdminWorkspaceId {
+  return adminWorkspaces.find((workspace) => workspace.tabs.some((candidate) => candidate.id === tab))?.id ?? 'more';
+}
+
+export function adminTabLabel(tab: AdminTab) {
+  return adminWorkspaces.flatMap((workspace) => workspace.tabs).find((candidate) => candidate.id === tab)?.label ?? tab;
 }
 
 export function defaultAdminTab(workspaceId: AdminWorkspaceId, showLegacy = false): AdminTab | null {

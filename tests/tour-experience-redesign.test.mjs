@@ -66,10 +66,12 @@ test('Bet Punto puts the two daily market types and four quick stakes first', ()
   assert.match(bettingCard, /Place \$\{formatPenceCurrency\(selectedStakePence\)\} bet/);
 });
 
-test('Admin defaults to a live desk while retaining the full setup tools', () => {
+test('Admin opens on results during a tour and on the setup checklist before one', () => {
   assert.match(adminPage, /useState<AdminWorkspaceId>\('live'\)/);
+  assert.match(adminPage, /selectedTourIsUpcoming\) \{ setActiveWorkspace\('setup'\)/);
   assert.match(adminPage, /<AdminLiveDesk/);
-  for (const workspace of ['Live', 'Tour', 'People', 'Pairings', 'Bet Punto', 'Settings']) assert.match(adminNavigation, new RegExp(`label: '${workspace}'`));
+  assert.match(adminPage, /<AdminSetupChecklist/);
+  for (const workspace of ['Setup', 'On tour', 'More']) assert.match(adminNavigation, new RegExp(`label: '${workspace}'`));
   assert.match(adminPage, /activeWorkspace !== 'live'/);
   assert.match(liveDesk, /Choose the round once/);
   assert.match(liveDesk, /Save draft/);

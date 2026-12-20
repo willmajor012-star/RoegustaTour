@@ -95,10 +95,14 @@ import type {
   RoundPrizeResult,
 } from '../lib/types';
 import {
+  adminTabLabel,
   defaultAdminTab,
+  workspaceForTab,
   type AdminTab,
   type AdminWorkspaceId,
 } from '../lib/adminNavigation';
+import { AdminSetupChecklist } from '../components/AdminSetupChecklist';
+import { tourLifecycle } from '../lib/tourState';
 
 type SaveState = { saving: boolean; error?: string; success?: string };
 
@@ -1048,9 +1052,13 @@ export function Admin() {
   const [pin, setPin] = useState('');
   const [loginState, setLoginState] = useState<'idle' | 'submitting'>('idle');
   const [loginError, setLoginError] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<AdminTab>('Overview');
+  const [activeTab, setActiveTab] = useState<AdminTab>('Setup checklist');
   const [activeWorkspace, setActiveWorkspace] =
     useState<AdminWorkspaceId>('live');
+  const openTab = (tab: AdminTab) => {
+    setActiveWorkspace(workspaceForTab(tab));
+    setActiveTab(tab);
+  };
   const [contextHelpId, setContextHelpId] = useState<string | null>(null);
 
   const [adminData, setAdminData] = useState<AdminDataResponse | null>(null);
@@ -1262,6 +1270,15 @@ export function Admin() {
   }, [storedSession]);
 
   const selectedTour = adminData?.selectedTour ?? adminData?.currentTour;
+  const selectedTourLifecycle = selectedTour ? tourLifecycle(selectedTour) : undefined;
+  const selectedTourIsUpcoming = Boolean(selectedTourLifecycle && !selectedTourLifecycle.live && !selectedTourLifecycle.complete);
+  // Before a tour starts, open on the setup checklist; during and after it,
+  // open on results.
+  useEffect(() => {
+    if (!selectedTour) return;
+    if (selectedTourIsUpcoming) { setActiveWorkspace('setup'); setActiveTab('Setup checklist'); }
+    else setActiveWorkspace('live');
+  }, [selectedTour?.id, selectedTourIsUpcoming]);
   const playersById = useMemo(
     () =>
       new Map((adminData?.players ?? []).map((player) => [player.id, player])),
@@ -2958,8 +2975,8 @@ export function Admin() {
           <p className="eyebrow">Tour operations</p>
           <h2>Admin</h2>
           <p>
-            Live results and tour setup are grouped by job, with the selected
-            tour kept visible throughout.
+            Setup gets the next tour ready. On tour is for results and
+            winners on the day. Everything else is under More.
           </p>
         </div>
         <div className="admin-title-actions">
@@ -3102,19 +3119,36 @@ export function Admin() {
             <>
               {activeWorkspace === 'live' && selectedTour ? (
                 <div aria-busy={dataLoading} inert={dataLoading || Boolean(dataError)}>
-                  <div className="card"><h3>Stableford totals & combined competition</h3><p>Enter GameBook Stableford totals and confirm the actual betting winners.</p><button type="button" onClick={() => { selectWorkspace('tour'); setActiveTab('Competitions & scoring'); }}>Open competitions & scoring</button></div>
+                  {selectedTour.rulesVersion ? <div className="card"><h3>Stableford totals & combined competition</h3><p>Enter GameBook Stableford totals and confirm the actual betting winners.</p><button type="button" onClick={() => openTab('Competitions & scoring')}>Open competitions & scoring</button></div> : null}
                   <AdminLiveDesk
                     key={selectedTour.id}
                     data={adminData}
                     tour={selectedTour}
                     onRefresh={() => loadAdminData(selectedTour.id)}
                     onHelp={setContextHelpId}
-                    onOpenBetting={() => selectWorkspace('bet-punto')}
+                    onOpenBetting={() => openTab('Bet Punto')}
                   />
                 </div>
               ) : null}
+              {activeWorkspace === 'setup' && activeTab !== 'Setup checklist' ? (
+                <nav className="admin-step-back" aria-label="Setup step">
+                  <button type="button" onClick={() => setActiveTab('Setup checklist')}>‹ Back to checklist</button>
+                  <strong>{adminTabLabel(activeTab)}</strong>
+                </nav>
+              ) : null}
               {activeWorkspace !== 'live' ? (
                 <>
+                  {activeTab === 'Setup checklist' && selectedTour ? (
+                    <AdminSetupChecklist
+                      data={adminData}
+                      tour={selectedTour}
+                      onOpen={openTab}
+                      onPublish={async () => {
+                        await publishAdminContent({ tourId: selectedTour.id, scope: 'tour_all' });
+                        await loadAdminData(selectedTour.id);
+                      }}
+                    />
+                  ) : null}
                   {activeTab === 'Competitions & scoring' && selectedTour ? <AdminTourOperations tourId={selectedTour.id} /> : null}
                   {activeTab === 'Rooms' && selectedTour ? <AdminTourOperations tourId={selectedTour.id} mode="rooms" /> : null}
                   {activeTab === 'Pool compliance' && selectedTour ? <AdminTourOperations tourId={selectedTour.id} mode="compliance" /> : null}
@@ -6372,7 +6406,7 @@ export function Admin() {
                                       ) : null}
                                     </div>
                                     <div className="admin-mini-actions">
-                                      {market.poolKey ? <button type="button" onClick={() => { selectWorkspace('tour'); setActiveTab('Competitions & scoring'); }}>Open GameBook results</button> : <button
+                                      {market.poolKey ? <button type="button" onClick={() => openTab('Competitions & scoring')}>Open GameBook results</button> : <button
                                         type="button"
                                         disabled={states['bet-market']?.saving}
                                         onClick={() => {
@@ -6722,8 +6756,7 @@ export function Admin() {
                 type="button"
                 onClick={() => {
                   setContextHelpId(null);
-                  setActiveWorkspace('settings');
-                  setActiveTab('Admin guide');
+                  openTab('Admin guide');
                   window.setTimeout(() => {
                     document.getElementById(openContextGuide.id)?.scrollIntoView({
                       behavior: 'smooth',
