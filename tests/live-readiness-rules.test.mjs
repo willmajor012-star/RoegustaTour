@@ -71,14 +71,18 @@ test('tour dates reject reversed ranges and accept partial or ordered dates', as
   assert.equal(validateTourDateRange('2026-11-06', null, true), 'Start date and end date are required for a planned, active or complete tour.');
 });
 
-test('Admin consolidation retains every working editor in six task-based areas', async () => {
-  const { adminWorkspaces, visibleWorkspaceTabs } = await loadTsModule('src/lib/adminNavigation.ts');
-  assert.deepEqual(adminWorkspaces.map((workspace) => workspace.id), ['live', 'tour', 'people', 'pairings', 'bet-punto', 'settings']);
+test('Admin consolidation retains every working editor in three areas: Setup, On tour, More', async () => {
+  const { adminWorkspaces, visibleWorkspaceTabs, workspaceForTab } = await loadTsModule('src/lib/adminNavigation.ts');
+  assert.deepEqual(adminWorkspaces.map((workspace) => workspace.id), ['setup', 'live', 'more']);
+  const setup = adminWorkspaces.find((workspace) => workspace.id === 'setup');
+  assert.deepEqual(visibleWorkspaceTabs(setup, false).map((tab) => tab.id), ['Setup checklist'], 'setup steps open from the checklist, not a tab row');
+  assert.equal(workspaceForTab('Bet Punto'), 'setup');
+  assert.equal(workspaceForTab('Result entry'), 'more');
   const tabIds = adminWorkspaces.flatMap((workspace) => workspace.tabs.map((tab) => tab.id));
   for (const expected of ['Tour setup', 'Player library', 'Squads & teams', 'Courses', 'Rounds & tee times', 'Matches & pairings', 'Result entry', 'Tour itinerary', 'Bet Punto', 'Settings', 'Admin guide']) {
     assert.ok(tabIds.includes(expected), `${expected} should remain reachable`);
   }
-  const settings = adminWorkspaces.find((workspace) => workspace.id === 'settings');
+  const settings = adminWorkspaces.find((workspace) => workspace.id === 'more');
   assert.equal(visibleWorkspaceTabs(settings, false).some((tab) => tab.id === 'Handbook'), false);
   assert.equal(visibleWorkspaceTabs(settings, true).some((tab) => tab.id === 'Handbook'), true);
 });
