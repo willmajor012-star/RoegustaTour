@@ -8,6 +8,9 @@ import { publicBetPuntoMatchIds, publicBetPuntoPlayerIds, publicBetPuntoRoundIds
 import { activeManualItineraryItems } from '../../src/lib/tourItinerary';
 import { selectDefaultTour } from './_tourResolution';
 import { applyAutomaticBetDefaultsForTour } from './_betDefaults';
+import { forgetMemo, memo } from './_memo';
+
+export { forgetMemo as clearPublicReadCache };
 import { calculateTeamScoreByTour } from '../../src/lib/scoring';
 import { projectedTourPoints } from '../../src/lib/matchplay';
 import { countsForPlayerStats } from '../../src/lib/playerStatsScope';
@@ -84,7 +87,13 @@ function rowsById<T extends { id: string }>(rows: T[]): Map<string, T> {
   return new Map(rows.map((row) => [row.id, row]));
 }
 
-export async function getCurrentTour(supabase: SupabaseClient) {
+// Every public screen starts by finding the current tour. It changes only
+// when an admin edits the tour, so a warm instance reuses it for 15 seconds.
+export function getCurrentTour(supabase: SupabaseClient) {
+  return memo(supabase, 'current-tour', 15_000, () => loadCurrentTour(supabase));
+}
+
+async function loadCurrentTour(supabase: SupabaseClient) {
   const tours = (await runQuery(table(supabase, 'tours').select('*').order('year', { ascending: false }).limit(50), 'public tour candidates')).map(mapTour);
   const explicitCurrent = tours.find((tour) => tour.isCurrentPublic === true);
   const forPublic = (tour?: Tour) => tour?.rulesVersion === 'confirmed-2026' && tour.prizeFund?.programmeVersion !== 'confirmed-2026' ? { ...tour, prizeFund: undefined } : tour;
@@ -270,7 +279,13 @@ export async function getStatsBundle(supabase: SupabaseClient) {
   };
 }
 
-export async function getAdvancedStatsBundle(supabase: SupabaseClient) {
+// Stats cover every tour since 2022 (the largest public download). Past
+// tours never change, so a warm instance reuses the bundle for 60 seconds.
+export function getAdvancedStatsBundle(supabase: SupabaseClient) {
+  return memo(supabase, 'advanced-stats', 60_000, () => loadAdvancedStatsBundle(supabase));
+}
+
+async function loadAdvancedStatsBundle(supabase: SupabaseClient) {
   const currentTour = await getCurrentTour(supabase);
   const [playerRows, tourRows, teamRows, tourPlayerRows, memberRows, resultRows, roundRows, completedMatchRows, currentPublicMatchRows] = await Promise.all([
     runQuery(table(supabase, 'players').select('*').order('display_name', { ascending: true }), 'players'),
@@ -355,7 +370,10 @@ export async function getBettingBundle(supabase: SupabaseClient, tourId?: string
   if (!tour) return { tour: undefined, rounds: [], players: [], tourPlayers: [], betMarkets: [], betOptions: [], bets: [] };
   // Finished tours are read-only history: never apply cutoff defaults to them.
   const archived = Boolean(tourId) && !tour.isCurrentPublic;
-  if (!archived) await applyAutomaticBetDefaultsForTour(supabase, tour.id);
+  // Applying cutoff defaults is a write, and the page polls every 30 seconds.
+  // Run it at most once a minute per instance; opening Admin and
+  // settling a market still apply defaults straight away.
+  if (!archived) await memo(supabase, `bet-defaults:${tour.id}`, 60_000, () => applyAutomaticBetDefaultsForTour(supabase, tour.id));
 
   const [roundRows, playerRows, tourPlayerRows, marketRows, teamRows, memberRows, matchRows, prizeRows] = await Promise.all([
     runQuery(table(supabase, 'rounds').select('*').eq('tour_id', tour.id).order('round_number', { ascending: true }), 'bet rounds'),

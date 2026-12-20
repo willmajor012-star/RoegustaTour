@@ -1,6 +1,6 @@
 import { InstallRoegusta } from '../components/InstallRoegusta';
 import { Fragment, useEffect, useMemo, useState, type MouseEvent as ReactMouseEvent } from 'react';
-import { isRoutePath, routeForPath } from './routes';
+import { isRoutePath, preloadPublicPages, routeForPath } from './routes';
 import { AdminBrandHeader } from '../components/AdminBrandHeader';
 import { BrandHeader } from '../components/BrandHeader';
 import { BottomNav } from '../components/BottomNav';
@@ -38,7 +38,9 @@ export function AppShell() {
     }
     const handlePopState = () => setPath(getCurrentPath());
     window.addEventListener('popstate', handlePopState);
-    return () => window.removeEventListener('popstate', handlePopState);
+    // Fetch the other screens quietly once the first one has had time to show.
+    const preload = window.setTimeout(preloadPublicPages, 1500);
+    return () => { window.removeEventListener('popstate', handlePopState); window.clearTimeout(preload); };
   }, []);
 
   const navigate = (nextPath: string) => {
