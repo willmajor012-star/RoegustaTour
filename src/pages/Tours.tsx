@@ -5,6 +5,8 @@ import { PublicCompetitionPanel } from '../components/PublicCompetition';
 import { TourLink } from '../components/TourLink';
 import { LeaderboardTable } from '../components/LeaderboardTable';
 import { PageHeader } from '../components/PageHeader';
+import { HistoryTabs } from '../components/HistoryTabs';
+import { TourMoney } from '../components/TourMoney';
 import { TeamRosterCards } from '../components/PlayerProfileCards';
 import { calculatePlayerAdvancedSummaries, type AdvancedStatsData } from '../lib/advancedStats';
 import { formatDate, formatMatchFormat, formatPercent, formatPoints, formatShortDate } from '../lib/formatting';
@@ -17,7 +19,7 @@ import { tourDisplayPlayer } from '../lib/playerDisplay';
 import { tourLifecycle } from '../lib/tourState';
 
 const emptyToursData: Omit<PublicAdvancedStatsResponse, 'source'> = { players: [], tours: [], tourTeams: [], tourPlayers: [], tourTeamMembers: [], tourTeamResults: [], rounds: [], matches: [], matchParticipants: [] };
-type TourSection = 'overview' | 'results' | 'teams' | 'leaderboard';
+type TourSection = 'overview' | 'results' | 'teams' | 'leaderboard' | 'money';
 
 type TourScoreRow = { team: TourTeam; points: number; provisionalPoints?: number; resultStatus?: 'winner' | 'runner_up' | 'draw' | 'tbd' };
 
@@ -94,7 +96,7 @@ function LeaderboardCards({ rows }: { rows: LeaderboardRow[] }) {
   return <div className="leaderboard-cards tour-leaderboard-cards">{rows.map((row, index) => <article className="leaderboard-card card" key={row.playerId}><span className="rank">#{index + 1}</span><span className="leaderboard-name">{row.playerName}</span><strong>{formatPoints(row.points)} pts</strong><span>{row.wins}-{row.draws}-{row.losses} · {formatPercent(row.winPercent)}</span></article>)}</div>;
 }
 
-export function Tours({ openCurrent = false, initialSection = 'overview' }: { openCurrent?: boolean; initialSection?: TourSection }) {
+export function Tours({ openCurrent = false, initialSection, tourYear }: { openCurrent?: boolean; initialSection?: TourSection; tourYear?: number }) {
   const { data, loading, error } = usePublicData(fetchPublicAdvancedStats);
   const activeData = data ?? emptyToursData;
   const dataForStats: AdvancedStatsData = useMemo(() => ({
@@ -116,26 +118,57 @@ export function Tours({ openCurrent = false, initialSection = 'overview' }: { op
     return b.year - a.year || formatTourDisplayName(b).localeCompare(formatTourDisplayName(a));
   });
   const previousTours = sortedTours.filter((tour) => tour.id !== activeTour?.id);
-  const [selectedTourId, setSelectedTourId] = useState<string | undefined>();
-  const selectedTour = sortedTours.find((tour) => tour.id === selectedTourId) ?? (openCurrent ? activeTour : undefined);
+  const sectionFromUrl = new URLSearchParams(window.location.search).get('section') as TourSection | null;
+  const selectedTour = tourYear !== undefined ? sortedTours.find((tour) => tour.year === tourYear) : openCurrent ? activeTour : undefined;
 
-  if (selectedTour) return <TourDetail key={selectedTour.id + initialSection} initialSection={initialSection} direct={openCurrent} tour={selectedTour} data={activeData} dataForStats={dataForStats} onBack={() => setSelectedTourId(undefined)} />;
+  if (selectedTour) return <TourDetail key={selectedTour.id} initialSection={initialSection ?? sectionFromUrl ?? 'overview'} tour={selectedTour} data={activeData} dataForStats={dataForStats} />;
+  // Finished tours live in the roll of honour; only unusual, unfinished
+  // archive entries still need a card of their own.
+  const unfinishedTours = previousTours.filter((tour) => !isCompletedTour(tour));
+  if (tourYear !== undefined && !loading) return <div className="page-stack tours-page"><a className="back-to-tours" href="/history">‹ All tours</a><p className="card">{error ? 'Tours could not be loaded. Please refresh.' : `No tour found for ${tourYear}.`}</p></div>;
 
   return <div className="page-stack tours-page tour-archive-landing">
-    <PageHeader title="Tours" eyebrow="Current tour & archive" />
+    <PageHeader title="History" eyebrow="Every Roegusta Tour" />
+    <HistoryTabs current="tours" />
     {loading && <p className="card">Loading tours…</p>}
     {error && <p className="card form-error">Tours could not be loaded. Please refresh.</p>}
     {!loading && !error && sortedTours.length === 0 && <p className="card">Tours will appear once published.</p>}
 
-    {activeTour && <CurrentTourHub tour={activeTour} data={activeData} onOpenTour={setSelectedTourId} />}
-    {previousTours.length > 0 && <section className="tour-archive-section previous-tour-section"><div className="stats-section-title"><div><p className="eyebrow">Archive</p><h3>Previous tours</h3></div><span>{previousTours.length}</span></div><div className="tour-card-list">{previousTours.map((tour) => <TourCard key={tour.id} tour={tour} data={activeData} onSelect={setSelectedTourId} />)}</div></section>}
+    {previousTours.length > 0 && <RollOfHonour tours={previousTours} data={activeData} />}
+    {activeTour && !isCompletedTour(activeTour) && <CurrentTourHub tour={activeTour} data={activeData} />}
+    {unfinishedTours.length > 0 && <section className="tour-archive-section previous-tour-section"><div className="stats-section-title"><div><p className="eyebrow">Awaiting a final result</p><h3>Other tours</h3></div><span>{unfinishedTours.length}</span></div><div className="tour-card-list">{unfinishedTours.map((tour) => <TourCard key={tour.id} tour={tour} data={activeData} />)}</div></section>}
   </div>;
 }
 
-function CurrentTourHub({ tour, data, onOpenTour }: { tour: Tour; data: Omit<PublicAdvancedStatsResponse, 'source'>; onOpenTour: (tourId: string) => void }) {
+function captainsLine(data: Omit<PublicAdvancedStatsResponse, 'source'>, tour: Tour) {
+  const names = data.tourTeams.filter((team) => team.tourId === tour.id && team.captainPlayerId).sort((a, b) => a.sortOrder - b.sortOrder)
+    .map((team) => data.players.find((player) => player.id === team.captainPlayerId)?.displayName).filter(Boolean);
+  return names.length ? names.join(' v ') : undefined;
+}
+
+function RollOfHonour({ tours, data }: { tours: Tour[]; data: Omit<PublicAdvancedStatsResponse, 'source'> }) {
+  const completed = tours.filter(isCompletedTour);
+  if (completed.length === 0) return null;
+  return <section className="card roll-of-honour">
+    <div className="section-heading"><div><p className="eyebrow">Roll of honour · tap a year for full results</p><h2>Past winners</h2></div></div>
+    <ol className="roll-of-honour-list">{completed.map((tour) => {
+      const scores = scoreForTour(data, tour);
+      const winner = winnerForTour(tour, scores);
+      const captains = captainsLine(data, tour);
+      return <li key={tour.id}><a href={`/history/${tour.year}`}>
+        <b className="roll-year">{tour.year}</b>
+        <span><strong>{winner ? winner.team.name : 'Shared / TBC'}</strong><small>{tour.location ?? 'Location TBC'}{captains ? ` · Captains ${captains}` : ''}</small></span>
+        <em>{scores.map((row) => formatPoints(row.points)).join('–')}</em>
+        <i aria-hidden="true">›</i>
+      </a></li>;
+    })}</ol>
+  </section>;
+}
+
+function CurrentTourHub({ tour, data }: { tour: Tour; data: Omit<PublicAdvancedStatsResponse, 'source'> }) {
   const scores = scoreForTour(data, tour);
   return <section className="current-tour-hub">
-    <button className="current-tour-feature" type="button" onClick={() => onOpenTour(tour.id)}>
+    <a className="current-tour-feature" href="/tours/current">
       <span className="tour-status-badge">{statusLabel(tour)}</span>
       <span className="current-tour-copy">
         <strong>{formatTourDisplayName(tour)}</strong>
@@ -143,28 +176,40 @@ function CurrentTourHub({ tour, data, onOpenTour }: { tour: Tour; data: Omit<Pub
         <b>{scoreLine(scores)}</b>
       </span>
       <i aria-hidden="true">›</i>
-    </button>
+    </a>
     <div className="tour-hub-links">
       <a href="/teams"><span>Squads</span><strong>Teams & players</strong><small>Captains, handicaps and profiles</small><b aria-hidden="true">›</b></a>
-      <a href="/courses"><span>Prepare</span><strong>Course guides</strong><small>Faldo, O’Connor and Old Course</small><b aria-hidden="true">›</b></a>
+      <a href="/courses"><span>Prepare</span><strong>Course guides</strong><small>Holes, tips and local knowledge</small><b aria-hidden="true">›</b></a>
       <a href="/info"><span>Plan</span><strong>Tour itinerary</strong><small>Flights, stay, dinners, golf and shirts</small><b aria-hidden="true">›</b></a>
     </div>
   </section>;
 }
 
-function TourCard({ tour, data, onSelect }: { tour: Tour; data: Omit<PublicAdvancedStatsResponse, 'source'>; onSelect: (tourId: string) => void }) {
+function TourCard({ tour, data }: { tour: Tour; data: Omit<PublicAdvancedStatsResponse, 'source'> }) {
   const scores = scoreForTour(data, tour);
-  return <button className="tour-archive-card tour-year-card" onClick={() => onSelect(tour.id)}>
+  return <a className="tour-archive-card tour-year-card" href={`/history/${tour.year}`}>
     <span className="tour-status-badge">{statusLabel(tour)}</span>
     <strong>{formatTourDisplayName(tour)}</strong>
     <span>{tour.location ?? 'Location TBC'}</span>
     <span>{formatDate(tour.startDate)} — {formatDate(tour.endDate)}</span>
     <small>{cardOutcome(tour, scores)} · {scoreLine(scores)}</small>
-  </button>;
+  </a>;
 }
 
-function TourDetail({ tour, data, dataForStats, onBack, initialSection = 'overview', direct = false }: { tour: Tour; data: Omit<PublicAdvancedStatsResponse, 'source'>; dataForStats: AdvancedStatsData; onBack: () => void; initialSection?: TourSection; direct?: boolean }) {
-  const [section, setSection] = useState<TourSection>(initialSection);
+function TourDetail({ tour, data, dataForStats, initialSection = 'overview' }: { tour: Tour; data: Omit<PublicAdvancedStatsResponse, 'source'>; dataForStats: AdvancedStatsData; initialSection?: TourSection }) {
+  const isCurrent = tour.id === data.currentTour?.id;
+  // Competition (Stableford) results live outside matchplay for rules-based tours.
+  const hasCompetitions = Boolean(tour.rulesVersion);
+  const hasMoney = Boolean(tour.prizeFund?.rounds?.length) || hasCompetitions;
+  const sections: Array<[TourSection, string]> = [['overview', 'Overview'], ['results', 'Results'], ['teams', 'Teams'], ['leaderboard', 'Players'], ...(hasMoney ? [['money', 'Prizes'] as [TourSection, string]] : [])];
+  const [section, setSectionState] = useState<TourSection>(sections.some(([value]) => value === initialSection) ? initialSection : 'overview');
+  const setSection = (value: TourSection) => {
+    setSectionState(value);
+    const url = new URL(window.location.href);
+    if (value === 'overview') url.searchParams.delete('section'); else url.searchParams.set('section', value);
+    window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}`);
+  };
+  const competitionTourId = isCurrent ? undefined : tour.id;
   const teams = data.tourTeams.filter((team) => team.tourId === tour.id).sort((a, b) => a.sortOrder - b.sortOrder);
   const rounds = data.rounds.filter((round) => round.tourId === tour.id).sort((a, b) => a.roundNumber - b.roundNumber);
   const matches = data.matches.filter((match) => match.tourId === tour.id && isPublicVisibleMatch(match));
@@ -173,18 +218,16 @@ function TourDetail({ tour, data, dataForStats, onBack, initialSection = 'overvi
   const winner = winnerForTour(tour, scores);
 
   return <div className="page-stack tours-page selected-tour-page">
-    {direct ? <a className="back-to-tours" href="/tours">‹ Back to tours</a> : <button className="back-to-tours" onClick={onBack}>‹ Back to tours</button>}
     <section className="selected-tour-hero card">
       <div><span className="tour-status-badge">{statusLabel(tour)}</span><h2>{formatTourDisplayName(tour)}</h2><p>{tour.location ?? 'Location TBC'} · {formatDate(tour.startDate)} — {formatDate(tour.endDate)}</p>{winner && <strong>{winner.team.name} won</strong>}</div>
       <Scoreboard scores={scores.map((row) => ({ teamId: row.team.id, teamName: row.team.name, colour: row.team.colour, points: row.points, provisionalPoints: row.provisionalPoints, pointsByRound: {} }))} />
     </section>
-    <div className="segmented tour-detail-switch" role="tablist" aria-label="Tour detail sections">{[
-      ['overview', 'Overview'], ['results', 'Results'], ['teams', 'Teams'], ['leaderboard', 'Leaderboard'],
-    ].map(([value, label]) => <button key={value} className={section === value ? 'active' : ''} onClick={() => setSection(value as TourSection)}>{label}</button>)}</div>
+    <div className="segmented tour-detail-switch" role="tablist" aria-label="Tour detail sections">{sections.map(([value, label]) => <button key={value} className={section === value ? 'active' : ''} onClick={() => setSection(value as TourSection)}>{label}</button>)}</div>
     {section === 'overview' && <TourOverview tour={tour} data={data} scores={scores} rounds={rounds} matches={matches} winner={winner} />}
-    {section === 'results' && <>{tour.id === data.currentTour?.id && tour.rulesVersion ? <PublicCompetitionPanel /> : null}<TourResults rounds={rounds} matches={matches} data={data} teams={teams} /></>}
+    {section === 'results' && <>{hasCompetitions ? <PublicCompetitionPanel tourId={competitionTourId} /> : null}<TourResults rounds={rounds} matches={matches} data={data} teams={teams} /></>}
     {section === 'teams' && <TourTeams teams={teams} data={data} />}
-    {section === 'leaderboard' && <>{tour.id === data.currentTour?.id && tour.rulesVersion ? <><PublicCompetitionPanel /><TourLink href="/competitions" title="All tee sheets" />{leaderboard.length ? <h3>Matchplay leaderboard</h3> : null}</> : null}{(!tour.rulesVersion || leaderboard.length > 0) ? <TourLeaderboard rows={leaderboard} hasMatches={matches.length > 0} /> : null}</>}
+    {section === 'leaderboard' && <>{hasCompetitions ? <><PublicCompetitionPanel tourId={competitionTourId} />{isCurrent ? <TourLink href="/competitions" title="All tee sheets" /> : null}{leaderboard.length ? <h3>Matchplay leaderboard</h3> : null}</> : null}{(!tour.rulesVersion || leaderboard.length > 0) ? <TourLeaderboard rows={leaderboard} hasMatches={matches.length > 0} /> : null}</>}
+    {section === 'money' && (isCurrent ? <TourLink href="/betting" title="Bet Punto" detail="Live pools, prizes and net payouts" /> : <TourMoney tourId={tour.id} />)}
   </div>;
 }
 

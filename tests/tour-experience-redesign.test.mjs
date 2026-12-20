@@ -8,7 +8,7 @@ const coursesPage = readFileSync('src/pages/Courses.tsx', 'utf8');
 const routes = readFileSync('src/app/routes.tsx', 'utf8');
 const golfPage = readFileSync('src/pages/Matches.tsx', 'utf8');
 const toursPage = readFileSync('src/pages/Tours.tsx', 'utf8');
-const bettingPage = readFileSync('src/pages/Betting.tsx', 'utf8');
+const bettingPage = readFileSync('src/pages/Betting.tsx', 'utf8') + readFileSync('src/components/BetLeaderboard.tsx', 'utf8');
 const bettingCard = readFileSync('src/components/BetMarketCard.tsx', 'utf8');
 const adminPage = readFileSync('src/pages/Admin.tsx', 'utf8');
 const adminNavigation = readFileSync('src/lib/adminNavigation.ts', 'utf8');
@@ -46,7 +46,7 @@ test('course guides show yards and preserve the official-commentary boundary', (
 
 test('course guides are reachable from Tours, Home and a matching Golf round', () => {
   assert.match(toursPage, /href="\/courses"/);
-  assert.match(toursPage, /Faldo, O’Connor and Old Course/);
+  assert.match(toursPage, /Course guides/);
   assert.match(golfPage, /courseGuideForRound/);
   assert.match(golfPage, /courseGuidePath/);
 });

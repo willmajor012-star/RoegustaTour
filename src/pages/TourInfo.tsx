@@ -10,6 +10,11 @@ import { normalizeTeamColour } from '../lib/teamColours';
 import { buildTourSchedule, formatItineraryTime, manualItineraryKindLabels, restaurantMapUrl, type TourScheduleEntry } from '../lib/tourItinerary';
 import type { TourTeam } from '../lib/types';
 import { usePublicData } from '../lib/usePublicData';
+import { Weather } from './Weather';
+import { Courses } from './Courses';
+
+export type PlanTab = 'itinerary' | 'rooms' | 'weather' | 'courses';
+const planTabs: Array<[PlanTab, string, string]> = [['itinerary', 'Itinerary', '/info'], ['rooms', 'Rooms', '/info?tab=rooms'], ['weather', 'Weather', '/weather'], ['courses', 'Courses', '/courses']];
 
 const emptyTourInfo: Omit<PublicTourInfoResponse, 'source'> = {
   rounds: [],
@@ -22,10 +27,11 @@ const emptyTourInfo: Omit<PublicTourInfoResponse, 'source'> = {
   tourCourses: [],
 };
 
-export function TourInfo() {
+export function TourInfo({ initialTab }: { initialTab?: PlanTab } = {}) {
   const { data, loading, error } = usePublicData(fetchPublicTourInfo);
   const { bundle: operations } = useTourOperations();
-  const [planTab, setPlanTab] = useState('itinerary');
+  const [planTab, setPlanTab] = useState<PlanTab>(initialTab ?? (new URLSearchParams(window.location.search).get('tab') === 'rooms' ? 'rooms' : 'itinerary'));
+  const choosePlanTab = (tab: PlanTab, href: string) => { setPlanTab(tab); window.history.replaceState(window.history.state, '', href); };
   const [selectedDate, setSelectedDate] = useState('');
   const activeData = data ?? emptyTourInfo;
   const tour = activeData.tour;
@@ -37,9 +43,9 @@ export function TourInfo() {
     <PageHeader title="Plan" eyebrow={tour ? `${tour.year} · ${tour.location}` : 'Tour schedule'} className="itinerary-page-header" />
     {loading ? <p className="card">Loading tour itinerary…</p> : null}
     {error ? <p className="card form-error">{error}</p> : null}
-    <nav className="public-tabs plan-tabs" aria-label="Tour plan"><button type="button" aria-pressed={planTab === 'itinerary'} onClick={() => setPlanTab('itinerary')}>Itinerary</button><button type="button" aria-pressed={planTab === 'rooms'} onClick={() => setPlanTab('rooms')}>Rooms</button></nav>
-    <nav className="plan-actions" aria-label="Plan links"><a className="app-action" href="/.netlify/functions/public-itinerary-pdf" target="_blank" rel="noreferrer">Download itinerary</a><a className="app-action app-action-secondary" href="/tours/current/leaderboard">Leaderboard</a></nav>
-    {planTab === 'rooms' ? operations ? <Rooms bundle={operations} /> : <p className="card">Loading rooms…</p> : <section className="card tour-itinerary-card">
+    <nav className="public-tabs plan-tabs" aria-label="Tour plan">{planTabs.map(([tab, label, href]) => <button key={tab} type="button" aria-pressed={planTab === tab} onClick={() => choosePlanTab(tab, href)}>{label}</button>)}</nav>
+    {planTab === 'itinerary' ? <nav className="plan-actions" aria-label="Plan links"><a className="app-action" href="/.netlify/functions/public-itinerary-pdf" target="_blank" rel="noreferrer">Download itinerary</a></nav> : null}
+    {planTab === 'weather' ? <Weather embedded /> : planTab === 'courses' ? <Courses embedded /> : planTab === 'rooms' ? operations ? <Rooms bundle={operations} /> : <p className="card">Loading rooms…</p> : <section className="card tour-itinerary-card">
       {datedGroups.length === 0 ? <p>Itinerary TBC.</p> : <>
         <nav className="itinerary-day-tabs" aria-label="Itinerary days" role="tablist">
           {datedGroups.map((group) => <button

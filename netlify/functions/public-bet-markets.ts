@@ -1,4 +1,6 @@
-type Handler = (event: { httpMethod: string; body: string | null; headers?: Record<string, string | undefined> }) => Promise<{ statusCode: number; body: string }>;
-import { getBettingBundle, withLiveData } from './_publicData';
+import { getBettingBundle, requestedTourId, withLiveData } from './_publicData';
+import type { PublicAccessEvent } from './_publicAccess';
 
-export const handler: Handler = async (event) => withLiveData(event, getBettingBundle);
+type Event = PublicAccessEvent & { queryStringParameters?: Record<string, string | undefined> | null };
+
+export const handler = async (event: Event) => withLiveData(event, (supabase) => getBettingBundle(supabase, requestedTourId(event)));

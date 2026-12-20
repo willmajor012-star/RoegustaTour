@@ -38,8 +38,8 @@ export function PublicTeeSheet({ competition: c, session: s, bundle: b }: { comp
     })}</div>
   </section>;
 }
-export function PublicCompetitionPanel({ teeSheets = false }: { teeSheets?: boolean }) {
-  const { bundle: b, error } = useTourOperations(); const [key, setKey] = useState('combined');
+export function PublicCompetitionPanel({ teeSheets = false, tourId }: { teeSheets?: boolean; tourId?: string }) {
+  const { bundle: b, error } = useTourOperations(tourId); const [key, setKey] = useState('combined');
   if (error) return <p className="card form-error">Results could not be loaded. Please refresh.</p>;
   if (!b) return <p className="card">Loading results…</p>;
   const c = b.state.competitions.find((c) => c.key === key) ?? b.state.competitions[0];

@@ -1,4 +1,4 @@
-import { navigationItems, type PublicNavigationItem } from '../app/navigation';
+import { navigationItems, navigationSection, type PublicNavigationItem } from '../app/navigation';
 
 type Props = { currentPath: string; onNavigate: (path: string) => void };
 
@@ -16,10 +16,7 @@ function NavIcon({ name }: { name: IconName }) {
 }
 
 function itemIsActive(path: string, currentPath: string) {
-  if (path === '/') return currentPath === '/' || currentPath === '/score';
-  if (path === '/matches' && currentPath === '/competitions') return true;
-  if (path === '/tours') return currentPath.startsWith('/tours') || currentPath === '/teams' || currentPath === '/courses' || currentPath.startsWith('/courses/');
-  return currentPath === path;
+  return navigationSection(currentPath) === path;
 }
 
 export function BottomNav({ currentPath, onNavigate }: Props) {

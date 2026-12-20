@@ -94,6 +94,24 @@ export async function getCurrentTour(supabase: SupabaseClient) {
   return forPublic(selectDefaultTour(tours.filter(isPublicTour)));
 }
 
+// History pages may ask for one finished tour by id. Only tours that are
+// already publicly readable (the current tour, or a complete/archived one)
+// are returned, and test tours never are.
+export async function getRequestedPublicTour(supabase: SupabaseClient, tourId?: string) {
+  const current = await getCurrentTour(supabase);
+  if (!tourId || tourId === current?.id) return current;
+  if (!/^[0-9a-f-]{36}$/i.test(tourId)) return undefined;
+  const rows = await runQuery(table(supabase, 'tours').select('*').eq('id', tourId).limit(1), 'requested public tour');
+  const tour = rows[0] ? mapTour(rows[0]) : undefined;
+  if (!tour || tour.isTest || !isPublicTour(tour) || tour.isCurrentPublic) return undefined;
+  return tour.status === 'complete' || tour.status === 'archived' ? tour : undefined;
+}
+
+export function requestedTourId(event: { queryStringParameters?: Record<string, string | undefined> | null }) {
+  const value = event.queryStringParameters?.tourId;
+  return typeof value === 'string' && value.trim() ? value.trim() : undefined;
+}
+
 export async function getPublicMatchBundle(supabase: SupabaseClient) {
   const tour = await getCurrentTour(supabase);
   if (!tour) return { tour: undefined, rounds: [], matches: [], matchParticipants: [], players: [], tourPlayers: [], tourTeams: [], tourTeamMembers: [], roundPrizeResults: [], tourCourses: [] };
@@ -332,10 +350,11 @@ export async function getAdvancedStatsBundle(supabase: SupabaseClient) {
   };
 }
 
-export async function getBettingBundle(supabase: SupabaseClient) {
-  const tour = await getCurrentTour(supabase);
+export async function getBettingBundle(supabase: SupabaseClient, tourId?: string) {
+  const tour = await getRequestedPublicTour(supabase, tourId);
   if (!tour) return { tour: undefined, rounds: [], players: [], tourPlayers: [], betMarkets: [], betOptions: [], bets: [] };
-  await applyAutomaticBetDefaultsForTour(supabase, tour.id);
+  // Finished tours are read-only history: never apply cutoff defaults to them.
+  if (!tourId || tour.isCurrentPublic) await applyAutomaticBetDefaultsForTour(supabase, tour.id);
 
   const [roundRows, playerRows, tourPlayerRows, marketRows, teamRows, memberRows, matchRows, prizeRows] = await Promise.all([
     runQuery(table(supabase, 'rounds').select('*').eq('tour_id', tour.id).order('round_number', { ascending: true }), 'bet rounds'),

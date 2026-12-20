@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
+import { loadTs } from './helpers/load-ts.mjs';
 
 const navigationSource = readFileSync('src/app/navigation.ts', 'utf8');
 const routesSource = readFileSync('src/app/routes.tsx', 'utf8');
@@ -11,13 +12,19 @@ const teamsSource = readFileSync('src/pages/Teams.tsx', 'utf8');
 const usabilityCss = readFileSync('src/styles/usability.css', 'utf8');
 const experienceCss = readFileSync('src/styles/experience.css', 'utf8');
 
-test('primary mobile navigation exposes the seven on-tour destinations without a More drawer', () => {
-  const primaryBlock = navigationSource.slice(navigationSource.indexOf('export const navigationItems'));
-  assert.equal((primaryBlock.match(/\{ path:/g) ?? []).length, 7);
-  for (const label of ['Home', 'Golf', 'Itinerary', 'Weather', 'Tours', 'Stats', 'Bet Punto']) assert.match(primaryBlock, new RegExp(`label: '${label}'`));
-  for (const label of ['Score', 'More', 'Admin']) assert.doesNotMatch(primaryBlock, new RegExp(`label: '${label}'`));
+test('primary mobile navigation is five grouped destinations without a More drawer', () => {
+  const primaryBlock = navigationSource.slice(navigationSource.indexOf('export const navigationItems'), navigationSource.indexOf('export const planPaths'));
+  assert.equal((primaryBlock.match(/\{ path:/g) ?? []).length, 5);
+  for (const label of ['Home', 'Golf', 'Plan', 'History', 'Bet Punto']) assert.match(primaryBlock, new RegExp(`label: '${label}'`));
+  for (const label of ['Score', 'More', 'Admin', 'Weather', 'Stats']) assert.doesNotMatch(primaryBlock, new RegExp(`label: '${label}'`));
   assert.doesNotMatch(bottomNavSource, /more-menu-sheet|aria-modal="true"|moreNavigationItems/);
-  assert.match(bottomNavSource, /currentPath === '\/teams'[\s\S]*currentPath === '\/courses'/);
+  assert.match(bottomNavSource, /navigationSection\(currentPath\)/);
+});
+
+test('every public page belongs to exactly one bottom-nav section', () => {
+  const { navigationSection } = loadTs('src/app/navigation.ts');
+  const cases = { '/': '/', '/matches': '/matches', '/teams': '/matches', '/competitions': '/matches', '/info': '/info', '/weather': '/info', '/courses': '/info', '/courses/faldo': '/info', '/history': '/history', '/history/2026': '/history', '/tours': '/history', '/tours/current': '/history', '/stats': '/history', '/betting': '/betting' };
+  for (const [path, section] of Object.entries(cases)) assert.equal(navigationSection(path), section, path);
 });
 
 test('the old Players route is removed and canonicalised to Teams & Players', () => {
@@ -28,7 +35,9 @@ test('the old Players route is removed and canonicalised to Teams & Players', ()
 test('home keeps the intelligent target inside the score card before on-course content', () => {
   assert.match(dashboardSource, /home-up-next/);
   assert.match(dashboardSource, /<CourseRail/);
-  assert.match(dashboardSource, /href="\/tours"/);
+  assert.match(dashboardSource, /href="\/tours\/current"/);
+  assert.match(dashboardSource, /offSeason/);
+  assert.match(dashboardSource, /<LastTourCard/);
   assert.match(dashboardSource, /Teams, players, course guides and itinerary/);
   assert.match(dashboardSource, /tourLive/);
   assert.match(dashboardSource, /tourComplete/);

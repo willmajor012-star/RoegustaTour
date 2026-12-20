@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { MatchCard } from '../components/MatchCard';
 import { PageHeader } from '../components/PageHeader';
+import { HistoryTabs } from '../components/HistoryTabs';
 import {
   calculatePlayerAdvancedSummaries,
   getHeadToHead,
@@ -20,7 +21,7 @@ import type { Player, Tour } from '../lib/types';
 import { fetchPublicAdvancedStats, type PublicAdvancedStatsResponse } from '../lib/publicApi';
 
 type StatsSource = 'supabase';
-type StatsView = 'current' | 'previous' | 'all' | 'h2h';
+type StatsView = 'players' | 'h2h';
 type PlayerSortOption = 'points-desc' | 'points-asc' | 'win-desc' | 'win-asc' | 'matches-desc' | 'matches-asc' | 'name-asc' | 'name-desc';
 type StatsResponse = Omit<PublicAdvancedStatsResponse, 'source'> & { source: StatsSource };
 type RecordSelector = (summary: PlayerAdvancedSummary) => MatchRecord;
@@ -152,25 +153,13 @@ function RelationshipList({ title, rows }: { title: string; rows: RelationshipRa
   return <div><h4>{title}</h4><div className="format-stat-list">{meaningful.map((row) => <span className="pill" key={row.player.id}>{row.player.displayName}: {row.matches} match{row.matches === 1 ? '' : 'es'}, {formatPoints(row.pointsWon)} pts</span>)}</div></div>;
 }
 
-function scoreForTour(stats: StatsResponse, tour?: Tour) {
-  if (!tour) return 'Final score TBC';
-  const teams = stats.tourTeams.filter((team) => team.tourId === tour.id).sort((a, b) => a.sortOrder - b.sortOrder);
-  const scoreMap = new Map(teams.map((team) => [team.id, 0]));
-  stats.matches.filter((match) => match.tourId === tour.id && match.status === 'complete').forEach((match) => {
-    scoreMap.set(match.sideATeamId, (scoreMap.get(match.sideATeamId) ?? 0) + (match.pointsSideA ?? 0));
-    scoreMap.set(match.sideBTeamId, (scoreMap.get(match.sideBTeamId) ?? 0) + (match.pointsSideB ?? 0));
-  });
-  const rows = teams.map((team) => `${team.name} ${formatPoints(scoreMap.get(team.id) ?? 0)}`);
-  return rows.length > 0 ? rows.join(' · ') : 'Final score TBC';
-}
-
 export function Stats() {
   const [stats, setStats] = useState<StatsResponse | undefined>();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | undefined>();
   const [selectedPlayerId, setSelectedPlayerId] = useState<string | undefined>();
-  const [view, setView] = useState<StatsView>('current');
-  const [selectedTourId, setSelectedTourId] = useState<string | undefined>();
+  const [view, setView] = useState<StatsView>('players');
+  const [scope, setScope] = useState<string>('all');
 
   useEffect(() => {
     let cancelled = false;
@@ -196,8 +185,12 @@ export function Stats() {
 
   const activeStats = stats ?? emptyStatsData;
   const currentTour = getCurrentTour(activeStats);
-  const previousTours = [...activeStats.tours].filter((tour) => tour.id !== currentTour?.id).sort((a, b) => b.year - a.year);
-  const selectedTour = previousTours.find((tour) => tour.id === selectedTourId) ?? previousTours[0];
+  // One list of every tour that has results, newest first. The current tour is
+  // only offered once it has at least one completed match.
+  const toursWithResults = [...activeStats.tours]
+    .filter((tour) => activeStats.matches.some((match) => match.tourId === tour.id && match.status === 'complete'))
+    .sort((a, b) => b.year - a.year);
+  const selectedTour = scope === 'all' ? undefined : toursWithResults.find((tour) => tour.id === scope);
   const data = useMemo<AdvancedStatsData>(() => ({
     players: activeStats.players,
     tours: activeStats.tours,
@@ -210,24 +203,24 @@ export function Stats() {
     matchParticipants: activeStats.matchParticipants,
     playerMatchResults: activeStats.playerMatchResults ?? [],
   }), [activeStats]);
-  const selectCurrentRecord = useMemo<RecordSelector>(() => (summary) => summary.currentTourRecord, []);
+  const selectTourRecord = useMemo<RecordSelector>(() => (summary) => summary.currentTourRecord, []);
   const selectAllTimeRecord = useMemo<RecordSelector>(() => (summary) => summary.allTimeRecord, []);
-  const currentSummaries = useMemo(() => calculatePlayerAdvancedSummaries(data, currentTour?.id), [data, currentTour?.id]);
-  const previousSummaries = useMemo(() => selectedTour ? calculatePlayerAdvancedSummaries(data, selectedTour.id) : [], [data, selectedTour]);
+  const tourSummaries = useMemo(() => selectedTour ? calculatePlayerAdvancedSummaries(data, selectedTour.id) : [], [data, selectedTour]);
   const allSummaries = useMemo(() => activeStats.playerSummaries ?? calculatePlayerAdvancedSummaries(data, currentTour?.id), [activeStats.playerSummaries, currentTour?.id, data]);
 
-  useEffect(() => { setSelectedPlayerId(undefined); }, [view, selectedTourId]);
+  useEffect(() => { setSelectedPlayerId(undefined); }, [view, scope]);
 
-  return <div className="page-stack stats-page"><PageHeader title="Stats" eyebrow="Standings and player records" />{loading && <p className="card">Loading stats…</p>}{error && <p className="card form-error">{error}</p>}
+  return <div className="page-stack stats-page"><PageHeader title="History" eyebrow="Player records" /><HistoryTabs current="stats" />{loading && <p className="card">Loading stats…</p>}{error && <p className="card form-error">{error}</p>}
     <div className="segmented stats-switch" role="tablist" aria-label="Stats views">{[
-      ['current', 'Current tour'], ['previous', 'Previous tours'], ['all', 'All tours'], ['h2h', 'Head-to-head'],
+      ['players', 'Player records'], ['h2h', 'Head-to-head'],
     ].map(([value, label]) => <button key={value} className={view === value ? 'active' : ''} onClick={() => setView(value as StatsView)}>{label}</button>)}</div>
 
-    {view === 'current' && <PlayersSection title="Current tour" subtitle={currentTour ? formatTourDisplayName(currentTour) : undefined} selectedPlayerId={selectedPlayerId} setSelectedPlayerId={setSelectedPlayerId} summaries={currentSummaries} emptyText="Current tour stats will appear once results are entered." selectRecord={selectCurrentRecord} data={data} tourId={currentTour?.id} />}
-
-    {view === 'previous' && <><section className="stats-panel"><div className="stats-section-title"><h3>Previous tours</h3><span><a href="/tours">Tours</a></span></div>{previousTours.length === 0 ? <p className="card">Previous tours will appear here once available.</p> : <div className="filters card"><label><span>Tour</span><select value={selectedTour?.id ?? ''} onChange={(event) => setSelectedTourId(event.target.value)}>{previousTours.map((tour) => <option key={tour.id} value={tour.id}>{formatTourDisplayName(tour)}</option>)}</select></label></div>}{selectedTour && <p className="card tour-score-line">{scoreForTour(activeStats, selectedTour)}</p>}</section>{selectedTour && <PlayersSection title={formatTourDisplayName(selectedTour)} subtitle="Selected previous tour" selectedPlayerId={selectedPlayerId} setSelectedPlayerId={setSelectedPlayerId} summaries={previousSummaries} emptyText="No player records yet." selectRecord={selectCurrentRecord} data={data} tourId={selectedTour.id} />}</>}
-
-    {view === 'all' && <PlayersSection title="All tours" selectedPlayerId={selectedPlayerId} setSelectedPlayerId={setSelectedPlayerId} summaries={allSummaries} emptyText="No completed records yet." selectRecord={selectAllTimeRecord} data={data} />}
+    {view === 'players' && <>
+      <div className="filters card stats-scope"><label><span>Show</span><select value={selectedTour ? selectedTour.id : 'all'} onChange={(event) => setScope(event.target.value)}><option value="all">All tours combined</option>{toursWithResults.map((tour) => <option key={tour.id} value={tour.id}>{formatTourDisplayName(tour)}</option>)}</select></label></div>
+      {selectedTour
+        ? <PlayersSection title={formatTourDisplayName(selectedTour)} subtitle={selectedTour.location} selectedPlayerId={selectedPlayerId} setSelectedPlayerId={setSelectedPlayerId} summaries={tourSummaries} emptyText="No player records for this tour yet." selectRecord={selectTourRecord} data={data} tourId={selectedTour.id} />
+        : <PlayersSection title="All tours combined" subtitle={toursWithResults.length ? `${toursWithResults.length} tours · ${toursWithResults[toursWithResults.length - 1].year}–${toursWithResults[0].year}` : undefined} selectedPlayerId={selectedPlayerId} setSelectedPlayerId={setSelectedPlayerId} summaries={allSummaries} emptyText="No completed records yet." selectRecord={selectAllTimeRecord} data={data} />}
+    </>}
 
     {view === 'h2h' && <HeadToHeadSection players={activeStats.players} data={data} />}
   </div>;

@@ -3,6 +3,7 @@ import { MatchCard } from '../components/MatchCard';
 import { CourseRail } from '../components/CourseRail';
 import { Scoreboard } from '../components/Scoreboard';
 import { WinPredictor } from '../components/WinPredictor';
+import { LastTourCard } from '../components/LastTourCard';
 import { formatMatchFormat, formatPoints, formatShortDate } from '../lib/formatting';
 import { fetchPublicDashboard, type PublicDashboardResponse } from '../lib/publicApi';
 import type { Match, Round, TeamScoreRow, TourTeam } from '../lib/types';
@@ -126,6 +127,30 @@ export function Dashboard() {
     {latestRound ? <div className="latest-round-results"><p><strong>{formatRoundDisplayName(latestRound.round)}</strong>{latestRound.round.roundDate ? ` · ${formatShortDate(latestRound.round.roundDate)}` : ''} · {roundScore(latestRound.matches)}</p>{latestRound.matches.map((match) => <MatchCard key={match.id} match={match} participants={activeData.matchParticipants.filter((p) => p.matchId === match.id)} players={activeData.players} teams={activeData.tourTeams} />)}</div> : !latestResult ? <p>No results yet</p> : <MatchCard match={latestResult} participants={activeData.matchParticipants.filter((p) => p.matchId === latestResult.id)} players={activeData.players} teams={activeData.tourTeams} />}
   </a>;
 
+  // Between tours nothing is published yet for the next one, so show the
+  // countdown, last year's champions and a route into the history books
+  // instead of empty score and fixture cards.
+  const offSeason = !tourLive && !tourComplete && activeData.tourTeams.length === 0 && rounds.length === 0;
+  if (offSeason) return <div className="page-stack dashboard-page tour-is-upcoming tour-off-season">
+    {error && <p className="card form-error">Data could not be loaded. Please refresh.</p>}
+    <section className="countdown-card card home-intro-card">
+      <p className="eyebrow">Next tour</p>
+      {'state' in countdown ? <strong>{countdown.state}</strong> : <div className="countdown-grid">
+        <span><b>{countdown.days}</b><small>days</small></span>
+        <span><b>{countdown.hours}</b><small>hours</small></span>
+        <span><b>{countdown.minutes}</b><small>minutes</small></span>
+        <span><b>{countdown.seconds}</b><small>seconds</small></span>
+      </div>}
+      <span>{formatTourDisplayName(tour)}{tour?.location ? ` · ${tour.location}` : ''}</span>
+    </section>
+    <LastTourCard />
+    <nav className="home-quick-links" aria-label="Quick links">
+      <a className="card tappable-card" href="/history"><span><p className="eyebrow">History</p><strong>Roll of honour</strong><small>Every tour, result and prize</small></span><span className="card-chevron" aria-hidden="true">›</span></a>
+      <a className="card tappable-card" href="/stats"><span><p className="eyebrow">Records</p><strong>Player stats</strong><small>All-time records and head-to-head</small></span><span className="card-chevron" aria-hidden="true">›</span></a>
+      <a className="card tappable-card" href="/info"><span><p className="eyebrow">{tour?.year ?? 'Next'} plan</p><strong>Itinerary</strong><small>Appears as plans are confirmed</small></span><span className="card-chevron" aria-hidden="true">›</span></a>
+    </nav>
+  </div>;
+
   return <div className={`page-stack dashboard-page ${tourLive ? 'tour-is-live' : tourComplete ? 'tour-is-complete' : 'tour-is-upcoming'}`}>
     {loading && <p className="card">Loading…</p>}
     {error && <p className="card form-error">Data could not be loaded. Please refresh.</p>}
@@ -166,13 +191,13 @@ export function Dashboard() {
 
     {latestResultCard}
 
-    <a className="card tappable-card home-this-tour-card" href="/tours">
+    <a className="card tappable-card home-this-tour-card" href="/tours/current">
       <div className="home-this-tour-copy">
         <p className="eyebrow">This tour</p>
         <h2>{formatTourDisplayName(tour)}</h2>
         <p>Teams, players, course guides and itinerary</p>
       </div>
-      <div className="home-this-tour-action"><span>Open tour hub</span><span className="card-chevron" aria-hidden="true">›</span></div>
+      <div className="home-this-tour-action"><span>Open tour</span><span className="card-chevron" aria-hidden="true">›</span></div>
     </a>
 
   </div>;

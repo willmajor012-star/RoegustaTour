@@ -27,7 +27,7 @@
 @media(min-width:760px){.competition-standings{grid-template-columns:repeat(2,minmax(0,1fr))}.public-tee-groups{grid-template-columns:repeat(2,minmax(0,1fr))}.plan-actions{justify-content:start;grid-template-columns:repeat(2,minmax(0,220px))}}
 
 .itinerary-map-link{justify-self:start;margin-top:8px;gap:6px}
-.bottom-nav{grid-template-columns:repeat(7,minmax(0,1fr))}
+.bottom-nav{grid-template-columns:repeat(5,minmax(0,1fr))}
 .weather-meta{font-size:.8rem;color:var(--rt-ink-muted)}
 .weather-page,.weather-forecast{min-width:0}
 .weather-days{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;margin-block:12px}
@@ -42,3 +42,27 @@
 .weather-hour small{display:block;color:var(--rt-ink-muted);font-size:.72rem;line-height:1.3;margin-top:2px}
 .weather-columns{color:var(--rt-green-900);font-weight:700}
 @media(max-width:380px){.bottom-nav button{padding-inline:1px;font-size:.57rem}.weather-hour{gap:5px;font-size:.76rem}}
+
+/* 2027 streamline: five-tab navigation, Plan and History sections */
+.public-tabs a{flex:1 1 0;min-height:46px;display:flex;align-items:center;justify-content:center;border-radius:999px;padding:11px 14px;color:var(--rt-green-900);font-weight:700;font-size:.82rem;text-decoration:none;text-align:center}
+.public-tabs a.is-active{background:var(--rt-green-900);color:var(--rt-cream);box-shadow:0 3px 10px #0f2f2420}
+.plan-tabs{flex-wrap:nowrap;gap:4px}.plan-tabs button,.plan-tabs button[aria-pressed=true]{flex:1 1 0;min-width:0;padding:11px 6px}
+.roll-of-honour-list{list-style:none;margin:0;padding:0;display:grid;gap:2px}
+.roll-of-honour-list a{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;gap:12px;align-items:center;padding:12px 4px;border-bottom:1px solid rgba(184,154,93,.25);color:inherit;text-decoration:none}
+.roll-of-honour-list li:last-child a{border-bottom:0}
+.roll-year{font-family:'Libre Baskerville',Georgia,serif;font-size:1.25rem;color:var(--rt-gold)}
+.roll-of-honour-list span{display:grid;gap:2px;min-width:0}.roll-of-honour-list small{color:var(--rt-ink-muted,#666)}
+.roll-of-honour-list em{font-style:normal;font-weight:800;color:var(--rt-green-900)}.roll-of-honour-list i{font-style:normal;color:var(--rt-gold);font-size:1.4rem}
+a.tour-archive-card,a.current-tour-feature{text-decoration:none}
+.last-tour-card{display:grid;gap:6px;color:inherit;text-decoration:none;border-top:5px solid var(--team-colour)}
+.last-tour-card p,.last-tour-card small{margin:0;color:var(--rt-ink-muted,#666)}
+.home-quick-links{display:grid;gap:12px}
+.home-quick-links a{display:flex;align-items:center;justify-content:space-between;gap:12px;color:inherit;text-decoration:none}
+.home-quick-links span{display:grid;gap:2px}.home-quick-links p{margin:0}.home-quick-links small{color:var(--rt-ink-muted,#666)}
+.bet-commitment-list{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:6px}
+.bet-commitment-list li{display:flex;justify-content:space-between;gap:12px;padding:8px 12px;border-radius:14px;background:rgba(255,255,255,.6);border:1px solid rgba(184,154,93,.28)}
+.bet-commitment-list li.is-complete b{color:var(--rt-green-700)}
+.bet-off-season{display:grid;gap:8px}.bet-off-season p{margin:0}
+.public-pool-schedule summary{cursor:pointer}
+.stats-scope{grid-template-columns:1fr}
+@media (min-width:760px){.home-quick-links{grid-template-columns:repeat(3,1fr)}}
